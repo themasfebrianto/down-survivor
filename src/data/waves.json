@@ -1,0 +1,30 @@
+[
+  {
+    "startSec": 0,
+    "endSec": 45,
+    "spawnInterval": 0.75,
+    "batchSize": 2,
+    "weights": { "swarmer": 0.85, "rusher": 0.15, "brute": 0.0 }
+  },
+  {
+    "startSec": 45,
+    "endSec": 120,
+    "spawnInterval": 0.55,
+    "batchSize": 3,
+    "weights": { "swarmer": 0.6, "rusher": 0.28, "brute": 0.12 }
+  },
+  {
+    "startSec": 120,
+    "endSec": 240,
+    "spawnInterval": 0.42,
+    "batchSize": 4,
+    "weights": { "swarmer": 0.5, "rusher": 0.3, "brute": 0.2 }
+  },
+  {
+    "startSec": 240,
+    "endSec": 9999,
+    "spawnInterval": 0.32,
+    "batchSize": 5,
+    "weights": { "swarmer": 0.45, "rusher": 0.32, "brute": 0.23 }
+  }
+]

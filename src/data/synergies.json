@@ -1,0 +1,59 @@
+[
+  {
+    "id": "synergy_overload",
+    "name": "OVERLOAD",
+    "description": "Cross-Synergy: Enemies afflicted with Burn + Shock detonate in a 4.0m plasma blast (95 AoE dmg).",
+    "tree": "fire",
+    "tier": "synergy",
+    "prerequisites": ["fire_inferno", "lightning_thunderhead"],
+    "requireAnyPrerequisite": false,
+    "hooks": [
+      {
+        "event": "OnStatusCombo",
+        "actionId": "OVERLOAD_DETONATION",
+        "params": {
+          "radius": 4.0,
+          "damage": 95
+        }
+      }
+    ]
+  },
+  {
+    "id": "synergy_storm_volley",
+    "name": "STORM VOLLEY",
+    "description": "Cross-Synergy: Every OnReloadEnd fires 12 electrified bullets in 360° that trigger Lightning on hit.",
+    "tree": "lightning",
+    "tier": "synergy",
+    "prerequisites": ["ballistics_fusillade", "lightning_thunderhead"],
+    "requireAnyPrerequisite": false,
+    "hooks": [
+      {
+        "event": "OnReloadEnd",
+        "actionId": "STORM_VOLLEY_NOVA",
+        "params": {
+          "count": 12,
+          "damageRatio": 0.85
+        }
+      }
+    ]
+  },
+  {
+    "id": "synergy_hellfire_mag",
+    "name": "HELLFIRE MAGAZINE",
+    "description": "Cross-Synergy: For 2.5s after Reload, every bullet ignites foes AND splits into 2 flaming shards.",
+    "tree": "reload",
+    "tier": "synergy",
+    "prerequisites": ["fire_inferno", "reload_shockwave_mag"],
+    "requireAnyPrerequisite": false,
+    "hooks": [
+      {
+        "event": "OnHit",
+        "actionId": "HELLFIRE_POST_RELOAD_HIT",
+        "params": {
+          "splinterCount": 2,
+          "damageRatio": 0.55
+        }
+      }
+    ]
+  }
+]
