@@ -138,12 +138,57 @@ export type SoundCue =
   | 'slash'
   | 'skill';
 
+export interface BossTome {
+  id: string;
+  name: string;
+  aspect: string;
+  description: string;
+}
+
+export interface PreRunRuneEffect {
+  damageMult?: number;
+  fireRateMult?: number;
+  maxHpAdd?: number;
+  moveSpeedMult?: number;
+  pierceAdd?: number;
+  freezeDurationAdd?: number;
+  burnDamageMult?: number;
+  skillCooldownMult?: number;
+}
+
+export interface PreRunRune {
+  id: string;
+  row: number;
+  branch: 'sword' | 'shield';
+  name: string;
+  description: string;
+  cost: number;
+  effect: PreRunRuneEffect;
+}
+
+export interface MetaProgressionSnapshot {
+  souls: number;
+  unlockedRuneIds: string[];
+  equippedRuneIds: string[];
+  totalRuns: number;
+  totalKills: number;
+  bestSurvivalSec: number;
+}
+
 export interface GameHudSnapshot {
-  phase: 'menu' | 'playing' | 'levelup' | 'gameover';
+  phase: 'menu' | 'playing' | 'levelup' | 'bossreward' | 'codex' | 'gameover' | 'victory';
   classId: ClassId;
   archetype: WeaponArchetype;
   weaponName: string;
   elapsedSec: number;
+  runDurationSec: number;
+  finalBossActive: boolean;
+  finalBossDefeated: boolean;
+  endReason: 'death' | 'time' | null;
+  bossTomeChoices: BossTome[];
+  bossTomeId: string | null;
+  meta: MetaProgressionSnapshot;
+  runSouls: number;
   hp: number;
   maxHp: number;
   xp: number;
@@ -152,6 +197,10 @@ export interface GameHudSnapshot {
   kills: number;
   activeEnemies: number;
   activeProjectiles: number;
+  activeEnemyProjectiles: number;
+  shrineVisible: boolean;
+  shrineChannelProgress: number;
+  shrineBuffTimer: number;
   ammo: number;
   maxAmmo: number;
   isReloading: boolean;

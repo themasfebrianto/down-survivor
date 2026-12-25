@@ -7,6 +7,8 @@ import { loadEntityAtlas } from './render/AtlasLoader';
 import { ClassSelectModal } from './ui/ClassSelectModal';
 import { HudOverlay } from './ui/HudOverlay';
 import { LevelUpModal } from './ui/LevelUpModal';
+import { BossTomeModal } from './ui/BossTomeModal';
+import { CodexModal } from './ui/CodexModal';
 
 const FIXED_DT = 1 / 60;
 
@@ -19,6 +21,7 @@ export const App: React.FC = () => {
   const [selectedClass, setSelectedClass] = useState<ClassId>('vesper');
   const [muted, setMuted] = useState(false);
   const [loadingError, setLoadingError] = useState<string | null>(null);
+  const [codexOpen, setCodexOpen] = useState(false);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -48,6 +51,9 @@ export const App: React.FC = () => {
     let mouseClientX = window.innerWidth * 0.5;
     let mouseClientY = window.innerHeight * 0.5;
     const aimWorld = { x: 1, y: 0 };
+    let previousGamepadButtons: boolean[] = [];
+    let gamepadAimActive = false;
+    let mouseAimDirty = true;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       sound.unlock();
@@ -70,6 +76,7 @@ export const App: React.FC = () => {
     const handleMouseMove = (e: MouseEvent) => {
       mouseClientX = e.clientX;
       mouseClientY = e.clientY;
+      mouseAimDirty = true;
     };
 
     const handleMouseDown = (e: MouseEvent) => {
@@ -128,10 +135,80 @@ export const App: React.FC = () => {
           if (keys.has('KeyW') || keys.has('ArrowUp')) moveY += 1;
           if (keys.has('KeyS') || keys.has('ArrowDown')) moveY -= 1;
 
-          renderer!.screenToSimWorld(mouseClientX, mouseClientY, aimWorld);
+          if (!gamepadAimActive || mouseAimDirty) {
+            renderer!.screenToSimWorld(mouseClientX, mouseClientY, aimWorld);
+            gamepadAimActive = false;
+          }
+          const gamepad = typeof navigator.getGamepads === 'function'
+            ? Array.from(navigator.getGamepads()).find((entry): entry is Gamepad => entry !== null) ?? null
+            : null;
+          const buttons = gamepad?.buttons.map((button) => button.pressed || button.value > 0.55) ?? [];
+          const justPressed = (index: number) => Boolean(buttons[index] && !previousGamepadButtons[index]);
+          if (gamepad) {
+            const leftX = Math.abs(gamepad.axes[0] ?? 0) > 0.22 ? gamepad.axes[0] : 0;
+            const leftY = Math.abs(gamepad.axes[1] ?? 0) > 0.22 ? gamepad.axes[1] : 0;
+            if (moveX === 0) moveX = leftX;
+            if (moveY === 0) moveY = -leftY;
+
+            const rightX = gamepad.axes[2] ?? 0;
+            const rightY = gamepad.axes[3] ?? 0;
+            if (Math.hypot(rightX, rightY) > 0.28) {
+              gamepadAimActive = true;
+              aimWorld.x = engine.playerX + rightX * 9;
+              aimWorld.y = engine.playerY - rightY * 9;
+            }
+            if (engine.phase === 'menu') {
+              const classIndex = Math.max(0, CLASSES.findIndex((entry) => entry.id === engine.activeClass.id));
+              const classDirection = justPressed(15) ? 1 : justPressed(14) ? -1 : 0;
+              if (classDirection !== 0) {
+                const nextClass = CLASSES[(classIndex + classDirection + CLASSES.length) % CLASSES.length];
+                engine.selectClassPreview(nextClass.id);
+                setSelectedClass(nextClass.id);
+              }
+              if (justPressed(0)) engine.startNewRun(engine.activeClass.id);
+            } else if (
+              engine.phase === 'levelup' ||
+              engine.phase === 'bossreward' ||
+              engine.phase === 'codex' ||
+              engine.phase === 'gameover' ||
+              engine.phase === 'victory'
+            ) {
+              const dialogButtons = Array.from(
+                document.querySelectorAll<HTMLButtonElement>('.modal-backdrop button:not([disabled])')
+              );
+              const direction = justPressed(13) || justPressed(15)
+                ? 1
+                : justPressed(12) || justPressed(14)
+                  ? -1
+                  : 0;
+              if (direction !== 0 && dialogButtons.length > 0) {
+                const current = dialogButtons.indexOf(document.activeElement as HTMLButtonElement);
+                const next = current < 0
+                  ? (direction > 0 ? 0 : dialogButtons.length - 1)
+                  : (current + direction + dialogButtons.length) % dialogButtons.length;
+                dialogButtons[next]?.focus();
+              }
+              if (justPressed(0) && dialogButtons.length > 0) {
+                const focused = dialogButtons.find((button) => button === document.activeElement) ?? dialogButtons[0];
+                focused.focus();
+                focused.click();
+              }
+              if (justPressed(1) && engine.phase === 'codex') {
+                document.querySelector<HTMLButtonElement>('.codex-close')?.click();
+              }
+            } else {
+              if (justPressed(5)) engine.triggerActiveSkill();
+              if (justPressed(3)) engine.triggerManualReload();
+              if (justPressed(2)) engine.toggleAutoAim();
+            }
+          }
+          if (!gamepad) gamepadAimActive = false;
+          mouseAimDirty = false;
+          previousGamepadButtons = buttons;
+          const attacking = mouseDown || Boolean(gamepad && (gamepad.buttons[7]?.value ?? 0) > 0.28);
 
           while (accumulator >= FIXED_DT) {
-            engine.step(FIXED_DT, moveX, moveY, aimWorld.x, aimWorld.y, mouseDown);
+            engine.step(FIXED_DT, moveX, moveY, aimWorld.x, aimWorld.y, attacking);
             accumulator -= FIXED_DT;
           }
 
@@ -178,6 +255,16 @@ export const App: React.FC = () => {
     engineRef.current?.startNewRun(id);
   };
 
+  const handleOpenCodex = () => {
+    engineRef.current?.openCodex();
+    setCodexOpen(true);
+  };
+
+  const handleCloseCodex = () => {
+    engineRef.current?.closeCodex();
+    setCodexOpen(false);
+  };
+
   return (
     <div className="game-viewport">
       <div ref={containerRef} className="three-canvas-host" />
@@ -197,6 +284,10 @@ export const App: React.FC = () => {
           selectedId={selectedClass}
           onSelectClass={handleSelectClass}
           onStartRun={handleStartRun}
+          meta={hud.meta}
+          onUnlockRune={(id) => engineRef.current?.unlockPreRunRune(id) ?? false}
+          onToggleRune={(id) => { engineRef.current?.togglePreRunRune(id); }}
+          onOpenCodex={handleOpenCodex}
         />
       )}
 
@@ -208,6 +299,7 @@ export const App: React.FC = () => {
           onToggleAutoAim={() => engineRef.current?.toggleAutoAim()}
           onManualReload={() => engineRef.current?.triggerManualReload()}
           onTriggerSkill={() => engineRef.current?.triggerActiveSkill()}
+          onOpenCodex={handleOpenCodex}
           onRestart={() => engineRef.current?.startNewRun()}
           onChangeClass={() => engineRef.current?.returnToMenu()}
         />
@@ -224,6 +316,15 @@ export const App: React.FC = () => {
           onBanish={(id) => engineRef.current?.banishModifier(id)}
         />
       )}
+
+      {hud && hud.phase === 'bossreward' && (
+        <BossTomeModal
+          choices={hud.bossTomeChoices}
+          onSelect={(id) => engineRef.current?.selectBossTome(id)}
+        />
+      )}
+
+      {codexOpen && <CodexModal onClose={handleCloseCodex} />}
     </div>
   );
 };

@@ -60,7 +60,7 @@ dawn-survivor/
     ├── ui/                        # React Overlay Components
     │   ├── HudOverlay.tsx         # HP hearts, Ammo pips, Reload bar, XP progress
     │   ├── LevelUpModal.tsx       # 5 kartu pilihan + indikator pohon & synergy
-    │   └── TomeModal.tsx          # Layar pilihan Boss Tome (Buff vs Trade-off)
+    │   └── BossTomeModal.tsx      # Pilihan satu dari tiga Boss Tome
     └── App.tsx                    # Entry point penghubung Core, Renderer, dan UI
 ```
 

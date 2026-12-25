@@ -5,12 +5,14 @@ import { ModifierRegistry } from './modifiers/ModifierRegistry';
 import {
   ClassDefinition,
   ClassId,
+  BossTome,
   ComputedPlayerStats,
   GameHudSnapshot,
   SoundCue,
   StatusFlag,
 } from './types';
 import { getWeaponMuzzlePoint } from './weaponPresentation';
+import { MetaProgression } from './MetaProgression';
 
 export const CLASSES: ClassDefinition[] = classesRaw as ClassDefinition[];
 
@@ -18,12 +20,18 @@ export const MAX_ENEMIES = 2000;
 export const MAX_BULLETS = 1500;
 export const MAX_GEMS = 1500;
 export const MAX_VFX = 256;
+export const MAX_DAMAGE_NUMBERS = 96;
+export const MAX_ENEMY_PROJECTILES = 512;
+export const RUN_DURATION_SEC = 15 * 60;
+export const FINAL_BOSS_AT_SEC = 14 * 60;
 
 export const EnemyType = {
   SWARMER: 0,
   RUSHER: 1,
   BRUTE: 2,
   BOSS_WARDEN: 3,
+  RANGED: 4,
+  EXPLODER: 5,
 } as const;
 
 export const VfxType = {
@@ -32,6 +40,14 @@ export const VfxType = {
   SLASH: 2,
 } as const;
 
+export const BOSS_TOMES: BossTome[] = [
+  { id: 'ashen_codex', name: 'Ashen Codex', aspect: 'IGNITION', description: '+18% weapon damage, strengthening every direct hit in your build.' },
+  { id: 'storm_codex', name: 'Tempest Codex', aspect: 'CONDUCTION', description: '+2 lightning chain jumps and +8% attack speed for faster shock combos.' },
+  { id: 'frost_heart', name: 'Glacial Testament', aspect: 'SHATTER', description: '+40% freeze duration and +25% damage against frozen enemies.' },
+  { id: 'siegebreaker', name: 'Siegebreaker Folio', aspect: 'IMPACT', description: '+1 projectile pierce and +22% knockback to keep pressure through a crowd.' },
+  { id: 'veil_hymn', name: 'Veil Hymn', aspect: 'MOBILITY', description: 'Signature skill cooldown is 22% shorter and movement speed is 10% higher.' },
+];
+
 export const BulletKind = {
   PROJECTILE: 0,
   MELEE_SLASH: 1,
@@ -39,16 +55,25 @@ export const BulletKind = {
   WIND_SLASH: 3,
 } as const;
 
+interface WaveWeights {
+  swarmer: number;
+  rusher: number;
+  brute: number;
+  ranged?: number;
+  exploder?: number;
+}
+
 interface WaveConfig {
   startSec: number;
   endSec: number;
   spawnInterval: number;
   batchSize: number;
-  weights: { swarmer: number; rusher: number; brute: number };
+  weights: WaveWeights;
 }
 
 export class GameEngine {
   public readonly eventBus = new EventBus();
+  public readonly meta = new MetaProgression();
   public readonly modifiers = new ModifierRegistry();
 
   // Active Class
@@ -89,11 +114,20 @@ export class GameEngine {
   private staticChargeShot = -1;
 
   // Progression & Run state
-  public phase: 'menu' | 'playing' | 'levelup' | 'gameover' = 'menu';
+  public phase: 'menu' | 'playing' | 'levelup' | 'bossreward' | 'codex' | 'gameover' | 'victory' = 'menu';
   public elapsedSec = 0;
+  public endReason: 'death' | 'time' | null = null;
+  public finalBossSpawned = false;
+  public finalBossDefeated = false;
+  public bossTomeId: string | null = null;
+  public bossTomeChoices: BossTome[] = [];
+  private pendingBossTome = false;
+  private hitStopTimer = 0;
   public xp = 0;
   public level = 1;
   public kills = 0;
+  public runSouls = 0;
+  private runRewardsBanked = false;
   public rerollsLeft = 3;
   public banishesLeft = 2;
   public cameraTrauma = 0;
@@ -120,6 +154,9 @@ export class GameEngine {
   public readonly enemyFreezeTimer = new Float32Array(MAX_ENEMIES);
   public readonly enemyAnimPhase = new Float32Array(MAX_ENEMIES);
   public readonly enemyType = new Uint8Array(MAX_ENEMIES);
+  public readonly enemyIsFinalBoss = new Uint8Array(MAX_ENEMIES);
+  private readonly enemyDamageNumberCooldown = new Float32Array(MAX_ENEMIES);
+  private readonly enemyAttackTimer = new Float32Array(MAX_ENEMIES);
 
   // Bullet / Melee Hitbox SoA Pools
   public bulletCount = 0;
@@ -162,6 +199,31 @@ export class GameEngine {
   public readonly vfxG = new Float32Array(MAX_VFX);
   public readonly vfxB = new Float32Array(MAX_VFX);
 
+  // Floating damage number ring buffer
+  public readonly damageNumberX = new Float32Array(MAX_DAMAGE_NUMBERS);
+  public readonly damageNumberY = new Float32Array(MAX_DAMAGE_NUMBERS);
+  public readonly damageNumberValue = new Float32Array(MAX_DAMAGE_NUMBERS);
+  public readonly damageNumberAge = new Float32Array(MAX_DAMAGE_NUMBERS);
+  public readonly damageNumberDuration = new Float32Array(MAX_DAMAGE_NUMBERS);
+  public readonly damageNumberIsBoss = new Uint8Array(MAX_DAMAGE_NUMBERS);
+  private nextDamageNumber = 0;
+
+  // Enemy projectile SoA pool
+  public enemyProjectileCount = 0;
+  public readonly enemyProjectileX = new Float32Array(MAX_ENEMY_PROJECTILES);
+  public readonly enemyProjectileY = new Float32Array(MAX_ENEMY_PROJECTILES);
+  public readonly enemyProjectileVx = new Float32Array(MAX_ENEMY_PROJECTILES);
+  public readonly enemyProjectileVy = new Float32Array(MAX_ENEMY_PROJECTILES);
+  public readonly enemyProjectileLife = new Float32Array(MAX_ENEMY_PROJECTILES);
+
+  // Shrine channel objective
+  public shrineVisible = false;
+  public shrineX = 0;
+  public shrineY = 0;
+  public shrineChannelProgress = 0;
+  public shrineBuffTimer = 0;
+  private nextShrineSec = 150;
+
   // Spatial Hash Grid (128x128 buckets of 2.0m covering 256m x 256m)
   private readonly gridHeads = new Int32Array(128 * 128);
   private readonly gridNext = new Int32Array(MAX_ENEMIES);
@@ -172,9 +234,56 @@ export class GameEngine {
   private hudSyncAccum = 0;
 
   constructor() {
-    this.stats = this.modifiers.computeStats(this.activeClass);
+    this.stats = this.computeRunStats();
     this.registerModifierActions();
     this.setupDemoBackdrop();
+  }
+
+  private computeRunStats(): ComputedPlayerStats {
+    const stats = this.modifiers.computeStats(this.activeClass);
+    switch (this.bossTomeId) {
+      case 'ashen_codex':
+        stats.baseDamage *= 1.18;
+        break;
+      case 'storm_codex':
+        stats.lightningJumps += 2;
+        stats.fireRate *= 1.08;
+        break;
+      case 'frost_heart':
+        stats.freezeDurationMult += 0.4;
+        stats.bonusVsFreezeMult += 0.25;
+        break;
+      case 'siegebreaker':
+        stats.pierceCount += 1;
+        stats.knockback *= 1.22;
+        break;
+      case 'veil_hymn':
+        stats.skillCooldownMult *= 0.78;
+        stats.moveSpeed *= 1.1;
+        break;
+    }
+    for (const rune of this.meta.getEquippedRunes()) {
+      const effect = rune.effect;
+      if (effect.damageMult) stats.baseDamage *= effect.damageMult;
+      if (effect.fireRateMult) stats.fireRate *= effect.fireRateMult;
+      if (effect.moveSpeedMult) stats.moveSpeed *= effect.moveSpeedMult;
+      if (effect.pierceAdd) stats.pierceCount += effect.pierceAdd;
+      if (effect.freezeDurationAdd) stats.freezeDurationMult += effect.freezeDurationAdd;
+      if (effect.burnDamageMult) stats.burnDamageMult *= effect.burnDamageMult;
+      if (effect.skillCooldownMult) stats.skillCooldownMult *= effect.skillCooldownMult;
+    }
+    return stats;
+  }
+
+  private getRunMaxHp(): number {
+    const bonus = this.meta.getEquippedRunes().reduce((total, rune) => total + (rune.effect.maxHpAdd ?? 0), 0);
+    return this.activeClass.baseStats.maxHp + bonus;
+  }
+
+  private bankRunRewards(): void {
+    if (this.runRewardsBanked) return;
+    this.meta.recordRun(this.runSouls, this.kills, this.elapsedSec);
+    this.runRewardsBanked = true;
   }
 
   private setupDemoBackdrop(): void {
@@ -187,12 +296,36 @@ export class GameEngine {
     this.spawnWaveBatch(10, { swarmer: 0.7, rusher: 0.3, brute: 0 });
   }
 
+  public unlockPreRunRune(id: string): boolean {
+    const unlocked = this.meta.unlockRune(id);
+    if (unlocked) this.onHudDirty?.();
+    return unlocked;
+  }
+
+  public togglePreRunRune(id: string): boolean {
+    const changed = this.meta.toggleRune(id);
+    if (changed) this.onHudDirty?.();
+    return changed;
+  }
+
+  public openCodex(): void {
+    if (this.phase !== 'playing') return;
+    this.phase = 'codex';
+    this.onHudDirty?.();
+  }
+
+  public closeCodex(): void {
+    if (this.phase !== 'codex') return;
+    this.phase = 'playing';
+    this.onHudDirty?.();
+  }
+
   public selectClassPreview(classId: ClassId): void {
     const found = CLASSES.find((c) => c.id === classId);
     if (!found) return;
     this.activeClass = found;
     this.modifiers.setActiveClass(classId);
-    this.stats = this.modifiers.computeStats(this.activeClass);
+    this.stats = this.computeRunStats();
     this.hp = found.baseStats.maxHp;
     this.maxHp = found.baseStats.maxHp;
     this.ammo = found.baseStats.maxAmmo;
@@ -200,7 +333,13 @@ export class GameEngine {
   }
 
   public returnToMenu(): void {
+    this.bankRunRewards();
     this.phase = 'menu';
+    this.bossTomeId = null;
+    this.bossTomeChoices = [];
+    this.pendingBossTome = false;
+    this.hitStopTimer = 0;
+    this.damageNumberDuration.fill(0);
     this.setupDemoBackdrop();
     this.onHudDirty?.();
   }
@@ -213,14 +352,20 @@ export class GameEngine {
     this.modifiers.setActiveClass(this.activeClass.id);
     this.modifiers.reset();
     this.eventBus.clearBindings();
-    this.stats = this.modifiers.computeStats(this.activeClass);
+    this.bossTomeId = null;
+    this.bossTomeChoices = [];
+    this.pendingBossTome = false;
+    this.hitStopTimer = 0;
+    this.runSouls = 0;
+    this.runRewardsBanked = false;
+    this.stats = this.computeRunStats();
 
     this.playerX = 0;
     this.playerY = 0;
     this.playerAimAngle = 0;
     this.playerFacing = 1;
-    this.hp = this.activeClass.baseStats.maxHp;
-    this.maxHp = this.activeClass.baseStats.maxHp;
+    this.maxHp = this.getRunMaxHp();
+    this.hp = this.maxHp;
     this.invulnTimer = 0;
 
     this.ammo = this.stats.maxAmmo;
@@ -243,6 +388,9 @@ export class GameEngine {
 
     this.phase = 'playing';
     this.elapsedSec = 0;
+    this.endReason = null;
+    this.finalBossSpawned = false;
+    this.finalBossDefeated = false;
     this.xp = 0;
     this.level = 1;
     this.kills = 0;
@@ -251,11 +399,18 @@ export class GameEngine {
     this.cameraTrauma = 0;
     this.waveSpawnTimer = 0;
     this.nextBossSec = 60;
+    this.nextShrineSec = 150;
+    this.shrineVisible = false;
+    this.shrineChannelProgress = 0;
+    this.shrineBuffTimer = 0;
 
     this.enemyCount = 0;
+    this.enemyProjectileCount = 0;
     this.bulletCount = 0;
     this.gemCount = 0;
     this.vfxCount = 0;
+    this.damageNumberDuration.fill(0);
+    this.nextDamageNumber = 0;
 
     // Spawn initial skirmish wave immediately
     this.spawnWaveBatch(7, { swarmer: 0.85, rusher: 0.15, brute: 0 });
@@ -422,15 +577,27 @@ export class GameEngine {
     this.onHudDirty?.();
   }
 
+  public selectBossTome(id: string): void {
+    if (this.phase !== 'bossreward' || !this.pendingBossTome) return;
+    const tome = this.bossTomeChoices.find((choice) => choice.id === id);
+    if (!tome) return;
+    this.bossTomeId = tome.id;
+    this.pendingBossTome = false;
+    this.bossTomeChoices = [];
+    this.stats = this.computeRunStats();
+    this.phase = 'playing';
+    this.onHudDirty?.();
+  }
+
   public selectModifier(id: string): void {
     if (this.phase !== 'levelup') return;
     if (this.modifiers.acquire(id, this.eventBus)) {
       const prevMaxAmmo = this.stats.maxAmmo;
-      this.stats = this.modifiers.computeStats(this.activeClass);
+      this.stats = this.computeRunStats();
       if (this.stats.maxAmmo > prevMaxAmmo) {
         this.ammo += this.stats.maxAmmo - prevMaxAmmo;
       }
-      this.phase = 'playing';
+      this.phase = this.pendingBossTome ? 'bossreward' : 'playing';
       this.onHudDirty?.();
     }
   }
@@ -455,6 +622,14 @@ export class GameEngine {
       archetype: this.activeClass.archetype,
       weaponName: this.activeClass.weaponName,
       elapsedSec: this.elapsedSec,
+      runDurationSec: RUN_DURATION_SEC,
+      finalBossActive: this.finalBossSpawned && !this.finalBossDefeated,
+      finalBossDefeated: this.finalBossDefeated,
+      endReason: this.endReason,
+      bossTomeChoices: this.bossTomeChoices,
+      bossTomeId: this.bossTomeId,
+      meta: this.meta.getSnapshot(),
+      runSouls: this.runSouls,
       hp: this.hp,
       maxHp: this.maxHp,
       xp: this.xp,
@@ -463,6 +638,10 @@ export class GameEngine {
       kills: this.kills,
       activeEnemies: this.enemyCount,
       activeProjectiles: this.bulletCount,
+      activeEnemyProjectiles: this.enemyProjectileCount,
+      shrineVisible: this.shrineVisible,
+      shrineChannelProgress: this.shrineChannelProgress,
+      shrineBuffTimer: this.shrineBuffTimer,
       ammo: this.ammo,
       maxAmmo: this.stats.maxAmmo,
       isReloading: this.isReloading,
@@ -502,14 +681,23 @@ export class GameEngine {
       return;
     }
 
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+      if (this.hitStopTimer === 0 && this.pendingBossTome && this.phase === 'playing') {
+        this.phase = 'bossreward';
+        this.onHudDirty?.();
+      }
+      return;
+    }
     if (this.phase !== 'playing') return;
 
-    this.elapsedSec += dt;
+    this.elapsedSec = Math.min(RUN_DURATION_SEC, this.elapsedSec + dt);
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.muzzleFlashTimer > 0) this.muzzleFlashTimer = Math.max(0, this.muzzleFlashTimer - dt);
     if (this.meleeSwingTimer > 0) this.meleeSwingTimer = Math.max(0, this.meleeSwingTimer - dt);
     if (this.freshClipTimer > 0) this.freshClipTimer = Math.max(0, this.freshClipTimer - dt);
     if (this.speedBuffTimer > 0) this.speedBuffTimer = Math.max(0, this.speedBuffTimer - dt);
+    if (this.shrineBuffTimer > 0) this.shrineBuffTimer = Math.max(0, this.shrineBuffTimer - dt);
     if (this.skillCooldownRemaining > 0) {
       this.skillCooldownRemaining = Math.max(0, this.skillCooldownRemaining - dt);
     }
@@ -577,12 +765,17 @@ export class GameEngine {
       }
     }
 
-    // 4. Wave Spawner & Mini-Boss Timer
+    // 4. Wave Spawner, Final Boss, and Run End
     this.updateWaves(dt);
+    if (this.phase !== 'playing') return;
+    this.updateShrine(dt);
 
     // 5. Build Spatial Grid & Move Enemies
     this.rebuildSpatialGrid();
     this.updateEnemies(dt);
+    if (this.phase !== 'playing') return;
+    this.updateEnemyProjectiles(dt);
+    if (this.phase !== 'playing') return;
 
     // 6. Move Projectiles & Melee Slash Hitboxes & Resolve Collisions
     this.updateBullets(dt);
@@ -590,8 +783,15 @@ export class GameEngine {
     // 7. Update XP Gems & Magnet Pickup
     this.updateGems(dt);
 
-    // 8. Update VFX Lifetimes
+    // 8. Update VFX & floating damage lifetimes
     this.updateVfx(dt);
+    for (let i = 0; i < MAX_DAMAGE_NUMBERS; i++) {
+      if (this.damageNumberDuration[i] <= 0) continue;
+      this.damageNumberAge[i] += dt;
+      if (this.damageNumberAge[i] >= this.damageNumberDuration[i]) {
+        this.damageNumberDuration[i] = 0;
+      }
+    }
 
     // Throttled HUD sync (~15Hz)
     this.hudSyncAccum += dt;
@@ -834,10 +1034,33 @@ export class GameEngine {
   }
 
   private updateWaves(dt: number): void {
-    if (this.elapsedSec >= this.nextBossSec) {
+    if (!this.finalBossSpawned && this.nextBossSec < FINAL_BOSS_AT_SEC && this.elapsedSec >= this.nextBossSec) {
       this.nextBossSec += 90;
       this.spawnEnemy(EnemyType.BOSS_WARDEN);
     }
+
+    if (!this.finalBossSpawned && this.elapsedSec >= FINAL_BOSS_AT_SEC) {
+      const finalBossIndex = this.spawnEnemy(EnemyType.BOSS_WARDEN, true);
+      if (finalBossIndex >= 0) {
+        this.finalBossSpawned = true;
+        this.onHudDirty?.();
+      }
+    }
+
+    if (this.elapsedSec >= RUN_DURATION_SEC) {
+      if (this.finalBossDefeated) {
+        this.phase = 'victory';
+        this.endReason = null;
+      } else {
+        this.phase = 'gameover';
+        this.endReason = 'time';
+      }
+      this.bankRunRewards();
+      this.onHudDirty?.();
+      return;
+    }
+
+    if (this.finalBossSpawned || this.elapsedSec >= FINAL_BOSS_AT_SEC) return;
 
     let activeWave = this.waves[this.waves.length - 1];
     for (const w of this.waves) {
@@ -854,21 +1077,56 @@ export class GameEngine {
     }
   }
 
-  private spawnWaveBatch(
-    count: number,
-    weights: { swarmer: number; rusher: number; brute: number }
-  ): void {
+  private updateShrine(dt: number): void {
+    if (!this.shrineVisible && this.elapsedSec >= this.nextShrineSec && this.elapsedSec < FINAL_BOSS_AT_SEC) {
+      const angle = Math.random() * Math.PI * 2;
+      const distance = 5.2 + Math.random() * 1.4;
+      this.shrineX = this.playerX + Math.cos(angle) * distance;
+      this.shrineY = this.playerY + Math.sin(angle) * distance;
+      this.shrineVisible = true;
+      this.shrineChannelProgress = 0;
+      this.nextShrineSec += 210;
+      this.onHudDirty?.();
+    }
+    if (!this.shrineVisible) return;
+
+    const distanceToShrine = Math.hypot(this.playerX - this.shrineX, this.playerY - this.shrineY);
+    if (distanceToShrine <= 2.1) {
+      this.shrineChannelProgress = Math.min(3, this.shrineChannelProgress + dt);
+    } else {
+      this.shrineChannelProgress = Math.max(0, this.shrineChannelProgress - dt * 0.75);
+    }
+
+    if (this.shrineChannelProgress >= 3) {
+      this.shrineVisible = false;
+      this.shrineChannelProgress = 0;
+      this.shrineBuffTimer = 14;
+      this.speedBuffTimer = Math.max(this.speedBuffTimer, 14);
+      this.hp = Math.min(this.maxHp, this.hp + 1);
+      this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.28);
+      this.spawnVfx(VfxType.SHOCKWAVE, this.shrineX, this.shrineY, 0, 2.8, 0.42, 1.0, 0.68, 0.22);
+      this.onSound?.('skill');
+      this.onHudDirty?.();
+    }
+  }
+
+  private spawnWaveBatch(count: number, weights: WaveWeights): void {
+    const swarmerEnd = weights.swarmer;
+    const rusherEnd = swarmerEnd + weights.rusher;
+    const bruteEnd = rusherEnd + weights.brute;
+    const rangedEnd = bruteEnd + (weights.ranged ?? 0);
     for (let i = 0; i < count; i++) {
-      const r = Math.random();
-      let type: number = EnemyType.SWARMER;
-      if (r < weights.swarmer) type = EnemyType.SWARMER;
-      else if (r < weights.swarmer + weights.rusher) type = EnemyType.RUSHER;
-      else type = EnemyType.BRUTE;
+      const roll = Math.random();
+      let type: number = EnemyType.EXPLODER;
+      if (roll < swarmerEnd) type = EnemyType.SWARMER;
+      else if (roll < rusherEnd) type = EnemyType.RUSHER;
+      else if (roll < bruteEnd) type = EnemyType.BRUTE;
+      else if (roll < rangedEnd) type = EnemyType.RANGED;
       this.spawnEnemy(type);
     }
   }
 
-  public spawnEnemy(type: number): number {
+  public spawnEnemy(type: number, isFinalBoss: boolean = false): number {
     if (this.enemyCount >= MAX_ENEMIES) return -1;
     const idx = this.enemyCount++;
     const spawnAngle = Math.random() * Math.PI * 2;
@@ -885,6 +1143,9 @@ export class GameEngine {
     this.enemyFreezeTimer[idx] = 0;
     this.enemyAnimPhase[idx] = Math.random() * 10;
     this.enemyType[idx] = type;
+    this.enemyIsFinalBoss[idx] = isFinalBoss ? 1 : 0;
+    this.enemyDamageNumberCooldown[idx] = 0;
+    this.enemyAttackTimer[idx] = 1.2 + Math.random() * 1.2;
 
     const timeScale = 1 + this.elapsedSec / 180;
     if (type === EnemyType.SWARMER) {
@@ -899,6 +1160,14 @@ export class GameEngine {
       this.enemyMaxHp[idx] = 115 * timeScale;
       this.enemyRadius[idx] = 0.52;
       this.enemySpeed[idx] = 1.65;
+    } else if (type === EnemyType.RANGED) {
+      this.enemyMaxHp[idx] = 34 * timeScale;
+      this.enemyRadius[idx] = 0.37;
+      this.enemySpeed[idx] = 2.0;
+    } else if (type === EnemyType.EXPLODER) {
+      this.enemyMaxHp[idx] = 40 * timeScale;
+      this.enemyRadius[idx] = 0.4;
+      this.enemySpeed[idx] = 3.0;
     } else {
       // BOSS_WARDEN
       this.enemyMaxHp[idx] = 950 * timeScale;
@@ -907,6 +1176,17 @@ export class GameEngine {
     }
     this.enemyHp[idx] = this.enemyMaxHp[idx];
     return idx;
+  }
+
+  private spawnEnemyProjectile(x: number, y: number, angle: number): void {
+    if (this.enemyProjectileCount >= MAX_ENEMY_PROJECTILES) return;
+    const i = this.enemyProjectileCount++;
+    const speed = 4.25;
+    this.enemyProjectileX[i] = x;
+    this.enemyProjectileY[i] = y;
+    this.enemyProjectileVx[i] = Math.cos(angle) * speed;
+    this.enemyProjectileVy[i] = Math.sin(angle) * speed;
+    this.enemyProjectileLife[i] = 4.5;
   }
 
   private gridCellIndex(x: number, y: number): number {
@@ -927,6 +1207,7 @@ export class GameEngine {
   private updateEnemies(dt: number): void {
     for (let i = this.enemyCount - 1; i >= 0; i--) {
       this.enemyAnimPhase[i] += dt * 8.0;
+      this.enemyDamageNumberCooldown[i] = Math.max(0, this.enemyDamageNumberCooldown[i] - dt);
       if (this.enemyFlash[i] > 0) {
         this.enemyFlash[i] = Math.max(0, this.enemyFlash[i] - dt * 7.5);
       }
@@ -967,6 +1248,22 @@ export class GameEngine {
 
       let steerX = toPx / distP;
       let steerY = toPy / distP;
+      if (this.enemyType[i] === EnemyType.RANGED) {
+        if (distP < 6.2) {
+          steerX = -toPx / distP;
+          steerY = -toPy / distP;
+        } else if (distP < 9.2) {
+          steerX = 0;
+          steerY = 0;
+        }
+        this.enemyAttackTimer[i] -= dt;
+        if (this.enemyAttackTimer[i] <= 0) {
+          if (distP < 14) {
+            this.spawnEnemyProjectile(ex, ey, Math.atan2(toPy, toPx));
+          }
+          this.enemyAttackTimer[i] = 2.0 + Math.random() * 0.45;
+        }
+      }
 
       const gx = Math.max(1, Math.min(126, Math.floor((ex + 128) * 0.5)));
       const gy = Math.max(1, Math.min(126, Math.floor((ey + 128) * 0.5)));
@@ -1002,17 +1299,47 @@ export class GameEngine {
 
       // Player contact damage
       const hitDist = myR + 0.36;
-      if (distP < hitDist && this.invulnTimer <= 0) {
-        this.hp = Math.max(0, this.hp - 1);
-        this.invulnTimer = 0.85;
-        this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.55);
-        this.onSound?.('hit');
-        this.onHudDirty?.();
-        if (this.hp <= 0) {
-          this.phase = 'gameover';
-          this.onHudDirty?.();
-          return;
+      if (distP < hitDist && this.damagePlayer()) return;
+    }
+  }
+
+  private damagePlayer(): boolean {
+    if (this.phase !== 'playing' || this.invulnTimer > 0) return false;
+    this.hp = Math.max(0, this.hp - 1);
+    this.invulnTimer = 0.85;
+    this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.55);
+    this.onSound?.('hit');
+    this.onHudDirty?.();
+    if (this.hp <= 0) {
+      this.phase = 'gameover';
+      this.endReason = 'death';
+      this.bankRunRewards();
+      this.onHudDirty?.();
+      return true;
+    }
+    return false;
+  }
+
+  private updateEnemyProjectiles(dt: number): void {
+    for (let i = this.enemyProjectileCount - 1; i >= 0; i--) {
+      this.enemyProjectileLife[i] -= dt;
+      this.enemyProjectileX[i] += this.enemyProjectileVx[i] * dt;
+      this.enemyProjectileY[i] += this.enemyProjectileVy[i] * dt;
+      const dx = this.enemyProjectileX[i] - this.playerX;
+      const dy = this.enemyProjectileY[i] - this.playerY;
+      const hitPlayer = dx * dx + dy * dy <= 0.56 * 0.56;
+      const expired = this.enemyProjectileLife[i] <= 0;
+      if (hitPlayer || expired) {
+        const last = this.enemyProjectileCount - 1;
+        if (i !== last) {
+          this.enemyProjectileX[i] = this.enemyProjectileX[last];
+          this.enemyProjectileY[i] = this.enemyProjectileY[last];
+          this.enemyProjectileVx[i] = this.enemyProjectileVx[last];
+          this.enemyProjectileVy[i] = this.enemyProjectileVy[last];
+          this.enemyProjectileLife[i] = this.enemyProjectileLife[last];
         }
+        this.enemyProjectileCount--;
+        if (hitPlayer && this.damagePlayer()) return;
       }
     }
   }
@@ -1174,6 +1501,10 @@ export class GameEngine {
 
   public damageEnemy(idx: number, amount: number, knockX: number = 0, knockY: number = 0): void {
     if (idx < 0 || idx >= this.enemyCount || this.enemyHp[idx] <= 0) return;
+    if (this.enemyDamageNumberCooldown[idx] <= 0) {
+      this.spawnDamageNumber(idx, Math.min(this.enemyHp[idx], amount));
+      this.enemyDamageNumberCooldown[idx] = this.enemyType[idx] === EnemyType.BOSS_WARDEN ? 0.12 : 0.09;
+    }
     this.enemyHp[idx] -= amount;
     this.enemyFlash[idx] = 1.0;
     const kbResist = this.enemyType[idx] === EnemyType.BOSS_WARDEN ? 0.15 : 1.0;
@@ -1183,6 +1514,26 @@ export class GameEngine {
     if (this.enemyHp[idx] <= 0) {
       this.killEnemy(idx);
     }
+  }
+
+  private spawnDamageNumber(enemyIdx: number, amount: number): void {
+    const i = this.nextDamageNumber;
+    this.nextDamageNumber = (i + 1) % MAX_DAMAGE_NUMBERS;
+    this.damageNumberX[i] = this.enemyX[enemyIdx];
+    this.damageNumberY[i] = this.enemyY[enemyIdx];
+    this.damageNumberValue[i] = Math.max(1, Math.round(amount));
+    this.damageNumberAge[i] = 0;
+    this.damageNumberDuration[i] = 0.68;
+    this.damageNumberIsBoss[i] = this.enemyType[enemyIdx] === EnemyType.BOSS_WARDEN ? 1 : 0;
+  }
+
+  private rollBossTomeChoices(): BossTome[] {
+    const pool = [...BOSS_TOMES];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return pool.slice(0, 3);
   }
 
   public applyStatus(idx: number, flag: number, duration: number, dps: number = 0): void {
@@ -1223,9 +1574,11 @@ export class GameEngine {
     const ex = this.enemyX[idx];
     const ey = this.enemyY[idx];
     const type = this.enemyType[idx];
+    const isFinalBoss = this.enemyIsFinalBoss[idx] === 1;
     const statusAtDeath = this.enemyStatus[idx];
 
     this.kills++;
+    this.runSouls += type === EnemyType.BOSS_WARDEN ? 12 : type === EnemyType.BRUTE ? 1 : 0.25;
     this.onSound?.('hit');
 
     // Thane Passive: Cinder Momentum — kills restore +1 Stamina
@@ -1244,6 +1597,19 @@ export class GameEngine {
       this.gemAnimPhase[g] = Math.random() * 6;
     }
 
+    if (type === EnemyType.BOSS_WARDEN) {
+      this.hitStopTimer = Math.max(this.hitStopTimer, 0.045);
+    }
+    if (isFinalBoss) {
+      this.finalBossDefeated = true;
+      this.pendingBossTome = true;
+      this.bossTomeChoices = this.rollBossTomeChoices();
+      this.onHudDirty?.();
+    }
+
+    if (type === EnemyType.EXPLODER) {
+      this.spawnVfx(VfxType.SHOCKWAVE, ex, ey, 0, 2.6, 0.32, 1.0, 0.34, 0.08);
+    }
     if (type === EnemyType.BOSS_WARDEN) {
       this.spawnVfx(VfxType.SHOCKWAVE, ex, ey, 0, 4.5, 0.45, 0.78, 0.45, 1.0);
       this.cameraTrauma = 1.0;
@@ -1270,8 +1636,14 @@ export class GameEngine {
       this.enemyFreezeTimer[idx] = this.enemyFreezeTimer[last];
       this.enemyAnimPhase[idx] = this.enemyAnimPhase[last];
       this.enemyType[idx] = this.enemyType[last];
+      this.enemyIsFinalBoss[idx] = this.enemyIsFinalBoss[last];
+      this.enemyDamageNumberCooldown[idx] = this.enemyDamageNumberCooldown[last];
+      this.enemyAttackTimer[idx] = this.enemyAttackTimer[last];
     }
     this.enemyCount--;
+    if (type === EnemyType.EXPLODER && Math.hypot(this.playerX - ex, this.playerY - ey) <= 2.8) {
+      this.damagePlayer();
+    }
     this.eventBus.emit('OnKill', {
       x: ex,
       y: ey,

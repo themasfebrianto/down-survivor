@@ -7,11 +7,11 @@ Menggabungkan **skala gerombolan masif dan kepuasan progresi otomatis** ala *Vam
 
 ## 2. Core Gameplay Loop
 
-1. **Bertahan Hidup (15–20 Menit per Ronde):** Pemain bergerak di arena terbuka melawan gelombang musuh yang terus meningkat kepadatannya.
+1. **Run 15 Menit:** Pemain bertahan dari gelombang yang meningkat; Final Warden muncul pada menit ke-14 dan harus dikalahkan sebelum timer habis.
 2. **Siklus Tembak & Reload:** Senjata menembakkan proyektil dari kapasitas magazen (`maxAmmo`), lalu masuk ke fase *reload* singkat yang dapat memicu efek khusus.
 3. **Panen XP & Naik Level:** Musuh menjatuhkan kristal XP yang ditarik oleh radius magnet pemain untuk mengisi *XP Bar*.
 4. **Draft Skill Tree (5 Pilihan Acak Terstruktur):** Saat naik level, pemain memilih 1 dari 5 opsi kartu yang terikat pada pohon upgrade 4-node.
-5. **Elite Boss & Tomes (Setiap 5 Menit):** *Mini-Boss* menjatuhkan **Tome** dengan efek *buff* ekstrem yang disertai *trade-off* mekanik.
+5. **Boss & Tomes:** Warden muncul berkala, dengan satu Final Warden pada menit ke-14. Kalahkan Final Warden untuk memilih satu Boss Tome dari tiga opsi; pilihan memperkuat build sampai run selesai.
 
 ---
 

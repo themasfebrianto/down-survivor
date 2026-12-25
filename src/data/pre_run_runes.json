@@ -1,0 +1,74 @@
+[
+  {
+    "id": "keen_edge",
+    "row": 1,
+    "branch": "sword",
+    "name": "Keen Edge",
+    "description": "+8% weapon damage.",
+    "cost": 12,
+    "effect": { "damageMult": 1.08 }
+  },
+  {
+    "id": "vital_ward",
+    "row": 1,
+    "branch": "shield",
+    "name": "Vital Ward",
+    "description": "+1 maximum health.",
+    "cost": 12,
+    "effect": { "maxHpAdd": 1 }
+  },
+  {
+    "id": "rapid_string",
+    "row": 2,
+    "branch": "sword",
+    "name": "Rapid String",
+    "description": "+8% attack speed.",
+    "cost": 18,
+    "effect": { "fireRateMult": 1.08 }
+  },
+  {
+    "id": "fleet_step",
+    "row": 2,
+    "branch": "shield",
+    "name": "Fleet Step",
+    "description": "+8% movement speed.",
+    "cost": 18,
+    "effect": { "moveSpeedMult": 1.08 }
+  },
+  {
+    "id": "deep_cut",
+    "row": 3,
+    "branch": "sword",
+    "name": "Deep Cut",
+    "description": "+1 projectile pierce.",
+    "cost": 24,
+    "effect": { "pierceAdd": 1 }
+  },
+  {
+    "id": "frozen_resolve",
+    "row": 3,
+    "branch": "shield",
+    "name": "Frozen Resolve",
+    "description": "+25% freeze duration.",
+    "cost": 24,
+    "effect": { "freezeDurationAdd": 0.25 }
+  },
+  {
+    "id": "cinderbrand",
+    "row": 4,
+    "branch": "sword",
+    "name": "Cinderbrand",
+    "description": "+15% burn damage.",
+    "cost": 30,
+    "effect": { "burnDamageMult": 1.15 }
+  },
+  {
+    "id": "veil_focus",
+    "row": 4,
+    "branch": "shield",
+    "name": "Veil Focus",
+    "description": "Signature skill cooldown is 10% shorter.",
+    "cost": 30,
+    "effect": { "skillCooldownMult": 0.9 }
+  }
+]

@@ -1,10 +1,18 @@
 import * as THREE from 'three';
 import {
+  EffectComposer,
+  EffectPass,
+  RenderPass,
+  SelectiveBloomEffect,
+} from 'postprocessing';
+import {
   BulletKind,
   EnemyType,
   GameEngine,
   MAX_BULLETS,
+  MAX_DAMAGE_NUMBERS,
   MAX_ENEMIES,
+  MAX_ENEMY_PROJECTILES,
   MAX_GEMS,
   MAX_VFX,
   VfxType,
@@ -39,6 +47,10 @@ function hashTile2D(ix: number, iy: number): number {
 
 export class ArenaRenderer {
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly composer: EffectComposer;
+  private readonly damageCanvas: HTMLCanvasElement;
+  private readonly damageContext: CanvasRenderingContext2D | null;
+  private readonly projectedPoint = new THREE.Vector3();
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.OrthographicCamera;
   private readonly atlas: LoadedAtlas;
@@ -123,7 +135,7 @@ export class ArenaRenderer {
     );
 
     this.vfxBatch = new InstancedSpriteBatch(
-      MAX_BULLETS + MAX_VFX + 8,
+      MAX_BULLETS + MAX_ENEMY_PROJECTILES + MAX_VFX + 8,
       atlas.albedoTexture,
       atlas.normalTexture,
       { additive: true, emissiveBoost: 0.45, renderOrder: 5 }
@@ -135,6 +147,24 @@ export class ArenaRenderer {
     this.scene.add(this.shadowBatch.mesh);
     this.scene.add(this.entityBatch.mesh);
     this.scene.add(this.vfxBatch.mesh);
+
+    const selectiveBloom = new SelectiveBloomEffect(this.scene, this.camera, {
+      intensity: 0.85,
+      luminanceThreshold: 0.48,
+      luminanceSmoothing: 0.12,
+      mipmapBlur: true,
+    });
+    selectiveBloom.selection.add(this.vfxBatch.mesh);
+    selectiveBloom.selection.add(this.auraBatch.mesh);
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(new EffectPass(this.camera, selectiveBloom));
+
+    this.damageCanvas = document.createElement('canvas');
+    this.damageCanvas.className = 'damage-number-canvas';
+    container.appendChild(this.damageCanvas);
+    this.damageContext = this.damageCanvas.getContext('2d');
+    this.resize(container.clientWidth, container.clientHeight);
   }
 
   public resize(width: number, height: number): void {
@@ -147,6 +177,13 @@ export class ArenaRenderer {
     this.camera.bottom = -this.viewHalfHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.composer.setSize(w, h);
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    this.damageCanvas.width = Math.max(1, Math.round(w * pixelRatio));
+    this.damageCanvas.height = Math.max(1, Math.round(h * pixelRatio));
+    this.damageCanvas.style.width = `${w}px`;
+    this.damageCanvas.style.height = `${h}px`;
+    this.damageContext?.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   }
 
   public screenToSimWorld(clientX: number, clientY: number, out: { x: number; y: number }): void {
@@ -285,6 +322,23 @@ export class ArenaRenderer {
         }
       }
     }
+    if (engine.shrineVisible) {
+      this.decalBatch.setInstance(
+        dIdx++,
+        engine.shrineX,
+        0.007,
+        -engine.shrineY,
+        2.1,
+        2.1,
+        this.animClock * 0.12,
+        -Math.PI / 2,
+        runeUv,
+        1.2,
+        0.78,
+        0.32,
+        0
+      );
+    }
     this.floorBatch.commit(fIdx);
     this.decalBatch.commit(dIdx);
 
@@ -306,7 +360,26 @@ export class ArenaRenderer {
       hasFlash ? 0.55 : 0.35 + accB * 0.65,
       0
     );
-    this.auraBatch.commit(1);
+    let auraCount = 1;
+    if (engine.shrineVisible) {
+      const shrinePulse = 2.65 + Math.sin(this.animClock * 4) * 0.18;
+      this.auraBatch.setInstance(
+        auraCount++,
+        engine.shrineX,
+        0.009,
+        -engine.shrineY,
+        shrinePulse,
+        shrinePulse,
+        0,
+        -Math.PI / 2,
+        auraUv,
+        1.0,
+        0.58,
+        0.18,
+        0
+      );
+    }
+    this.auraBatch.commit(auraCount);
 
     // 2. Drop Shadows
     const shadowUv = this.atlas.getFrameUv('drop_shadow_0');
@@ -381,6 +454,13 @@ export class ArenaRenderer {
       if (et === EnemyType.RUSHER) {
         animName = 'enemy_rusher';
         scale = 1.05;
+      } else if (et === EnemyType.RANGED) {
+        animName = 'enemy_rusher';
+        scale = 0.98;
+      } else if (et === EnemyType.EXPLODER) {
+        animName = 'enemy_swarmer';
+        scale = 1.18;
+        yLift = 0.47;
       } else if (et === EnemyType.BRUTE) {
         animName = 'enemy_brute';
         scale = 1.45;
@@ -395,6 +475,15 @@ export class ArenaRenderer {
       let tintR = 1.0;
       let tintG = 1.0;
       let tintB = 1.0;
+      if (et === EnemyType.RANGED) {
+        tintR = 1.22;
+        tintG = 0.72;
+        tintB = 0.42;
+      } else if (et === EnemyType.EXPLODER) {
+        tintR = 1.35;
+        tintG = 0.42;
+        tintB = 0.2;
+      }
       if ((status & StatusFlag.BURN) !== 0 && (status & StatusFlag.SHOCK) !== 0) {
         tintR = 1.3;
         tintG = 0.85;
@@ -665,6 +754,25 @@ export class ArenaRenderer {
       );
     }
 
+    for (let i = 0; i < engine.enemyProjectileCount; i++) {
+      const angle = Math.atan2(engine.enemyProjectileVy[i], engine.enemyProjectileVx[i]);
+      const pulse = 0.94 + Math.sin(this.animClock * 14 + i) * 0.1;
+      this.vfxBatch.setInstance(
+        vIdx++,
+        engine.enemyProjectileX[i],
+        0.47,
+        -engine.enemyProjectileY[i],
+        0.56 * pulse,
+        0.56 * pulse,
+        angle,
+        CAMERA_TILT_RAD,
+        splinterUv,
+        1.0,
+        0.3,
+        0.08
+      );
+    }
+
     for (let i = 0; i < engine.vfxCount; i++) {
       const t = Math.min(0.999, engine.vfxTimer[i] / Math.max(0.01, engine.vfxDuration[i]));
       const type = engine.vfxType[i];
@@ -725,10 +833,49 @@ export class ArenaRenderer {
     }
 
     this.vfxBatch.commit(vIdx);
-    this.renderer.render(this.scene, this.camera);
+    this.composer.render(dt);
+    this.renderDamageNumbers(engine);
+  }
+
+  private renderDamageNumbers(engine: GameEngine): void {
+    const ctx = this.damageContext;
+    if (!ctx) return;
+    const width = this.damageCanvas.clientWidth;
+    const height = this.damageCanvas.clientHeight;
+    ctx.clearRect(0, 0, width, height);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (let i = 0; i < MAX_DAMAGE_NUMBERS; i++) {
+      const duration = engine.damageNumberDuration[i];
+      if (duration <= 0) continue;
+      const age = engine.damageNumberAge[i];
+      const progress = Math.min(1, age / duration);
+      this.projectedPoint
+        .set(engine.damageNumberX[i], 1.32 + progress * 0.82, -engine.damageNumberY[i])
+        .project(this.camera);
+      if (this.projectedPoint.z < -1 || this.projectedPoint.z > 1) continue;
+
+      const x = (this.projectedPoint.x * 0.5 + 0.5) * width;
+      const y = (-this.projectedPoint.y * 0.5 + 0.5) * height;
+      if (x < -60 || x > width + 60 || y < -40 || y > height + 40) continue;
+
+      const isBoss = engine.damageNumberIsBoss[i] === 1;
+      ctx.globalAlpha = Math.max(0, 1 - progress * 0.9);
+      ctx.font = `900 ${isBoss ? 17 : 13}px Segoe UI, sans-serif`;
+      ctx.lineWidth = isBoss ? 4 : 3;
+      ctx.strokeStyle = 'rgba(4, 7, 14, 0.92)';
+      ctx.fillStyle = isBoss ? '#ffd166' : '#f8fafc';
+      const label = String(engine.damageNumberValue[i]);
+      ctx.strokeText(label, x, y);
+      ctx.fillText(label, x, y);
+    }
+    ctx.globalAlpha = 1;
   }
 
   public dispose(): void {
+    this.composer.dispose();
+    this.damageCanvas.remove();
     this.floorBatch.dispose();
     this.decalBatch.dispose();
     this.auraBatch.dispose();

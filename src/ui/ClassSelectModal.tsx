@@ -1,11 +1,16 @@
 import React from 'react';
-import { ClassDefinition, ClassId } from '../core/types';
+import { ClassDefinition, ClassId, MetaProgressionSnapshot } from '../core/types';
+import { PRE_RUN_RUNES } from '../core/MetaProgression';
 
 interface ClassSelectModalProps {
   classes: ClassDefinition[];
   selectedId: ClassId;
   onSelectClass: (id: ClassId) => void;
   onStartRun: (id: ClassId) => void;
+  meta: MetaProgressionSnapshot;
+  onUnlockRune: (id: string) => boolean;
+  onToggleRune: (id: string) => void;
+  onOpenCodex: () => void;
 }
 
 export const ClassSelectModal: React.FC<ClassSelectModalProps> = ({
@@ -13,8 +18,20 @@ export const ClassSelectModal: React.FC<ClassSelectModalProps> = ({
   selectedId,
   onSelectClass,
   onStartRun,
+  meta,
+  onUnlockRune,
+  onToggleRune,
+  onOpenCodex,
 }) => {
   const active = classes.find((c) => c.id === selectedId) ?? classes[0];
+  const runeRows = [1, 2, 3, 4].map((row) => PRE_RUN_RUNES.filter((rune) => rune.row === row));
+  const handleRuneAction = (id: string) => {
+    if (!meta.unlockedRuneIds.includes(id)) {
+      if (onUnlockRune(id)) onToggleRune(id);
+      return;
+    }
+    onToggleRune(id);
+  };
 
   return (
     <div className="modal-backdrop menu-backdrop">
@@ -82,6 +99,51 @@ export const ClassSelectModal: React.FC<ClassSelectModalProps> = ({
           })}
         </div>
 
+        <section className="pre-run-runes">
+          <div className="pre-run-runes-heading">
+            <div>
+              <span className="runes-kicker">PERMANENT BUILD PATH</span>
+              <h2>PRE-RUN RUNES</h2>
+              <p>Unlock with Souls, then equip one choice from each row.</p>
+            </div>
+            <div className="runes-menu-actions">
+              <span className="souls-balance">SOULS {meta.souls}</span>
+              <button type="button" className="codex-btn" onClick={onOpenCodex}>OPEN CODEX</button>
+            </div>
+          </div>
+          <div className="rune-row-list">
+            {runeRows.map((row, index) => (
+              <div className="rune-row" key={index + 1}>
+                <span className="rune-row-label">ROW {index + 1}</span>
+                <div className="rune-row-options">
+                  {row.map((rune) => {
+                    const unlocked = meta.unlockedRuneIds.includes(rune.id);
+                    const equipped = meta.equippedRuneIds.includes(rune.id);
+                    return (
+                      <button
+                        type="button"
+                        key={rune.id}
+                        className={`rune-option ${rune.branch} ${equipped ? 'equipped' : ''} ${unlocked ? 'unlocked' : 'locked'}`}
+                        disabled={!unlocked && meta.souls < rune.cost}
+                        onClick={() => handleRuneAction(rune.id)}
+                      >
+                        <span className="rune-option-top">
+                          <strong>{rune.name}</strong>
+                          <span>{rune.branch.toUpperCase()}</span>
+                        </span>
+                        <span className="rune-option-desc">{rune.description}</span>
+                        <span className="rune-option-action">
+                          {equipped ? 'EQUIPPED' : unlocked ? 'EQUIP' : `UNLOCK • ${rune.cost} SOULS`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
         <div className="menu-footer">
           <div className="controls-legend">
             <span>
@@ -98,6 +160,15 @@ export const ClassSelectModal: React.FC<ClassSelectModalProps> = ({
             </span>
             <span>
               <strong>SPACE</strong> Auto-Aim
+            </span>
+            <span>
+              <strong>GAMEPAD</strong> LS Move • RS Aim • RT Attack
+            </span>
+            <span>
+              <strong>RB / Y / X</strong> Skill • Reload • Auto-Aim
+            </span>
+            <span>
+              <strong>D-PAD / A</strong> Select Hunter • Start Run
             </span>
           </div>
 

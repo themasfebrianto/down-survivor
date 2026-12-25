@@ -4,27 +4,27 @@
     "endSec": 45,
     "spawnInterval": 0.75,
     "batchSize": 2,
-    "weights": { "swarmer": 0.85, "rusher": 0.15, "brute": 0.0 }
+    "weights": { "swarmer": 0.85, "rusher": 0.15, "brute": 0.0, "ranged": 0.0, "exploder": 0.0 }
   },
   {
     "startSec": 45,
     "endSec": 120,
     "spawnInterval": 0.55,
     "batchSize": 3,
-    "weights": { "swarmer": 0.6, "rusher": 0.28, "brute": 0.12 }
+    "weights": { "swarmer": 0.57, "rusher": 0.24, "brute": 0.10, "ranged": 0.05, "exploder": 0.04 }
   },
   {
     "startSec": 120,
     "endSec": 240,
     "spawnInterval": 0.42,
     "batchSize": 4,
-    "weights": { "swarmer": 0.5, "rusher": 0.3, "brute": 0.2 }
+    "weights": { "swarmer": 0.44, "rusher": 0.25, "brute": 0.17, "ranged": 0.08, "exploder": 0.06 }
   },
   {
     "startSec": 240,
-    "endSec": 9999,
+    "endSec": 840,
     "spawnInterval": 0.32,
     "batchSize": 5,
-    "weights": { "swarmer": 0.45, "rusher": 0.32, "brute": 0.23 }
+    "weights": { "swarmer": 0.36, "rusher": 0.25, "brute": 0.20, "ranged": 0.11, "exploder": 0.08 }
   }
 ]
