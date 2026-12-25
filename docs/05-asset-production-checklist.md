@@ -11,6 +11,7 @@ Dokumen ini mencatat spesifikasi teknis seluruh **14 aset visual MVP** dan **6 e
 | `public/atlases/entities_albedo.png` | `1024x1024` px (RGBA PNG) | Texture Atlas utama seluruh sprite karakter, musuh, proyektil, VFX, dan lantai arena dengan *padding* `2px`. |
 | `public/atlases/entities_normal.png` | `1024x1024` px (RGB/RGBA PNG) | *Tangent-space Normal Map* otomatis untuk pencahayaan dinamis 2.5D di Three.js. |
 | `public/atlases/entities.json` | JSON (TexturePacker Hash + UV) | Peta koordinat piksel (`frame`) dan koordinat UV ternormalisasi (`uvRect: [u, v, uScale, vScale]`) siap pakai untuk `InstancedBufferAttribute`. |
+| `public/portraits/*.png` | `128x128` px (RGBA PNG) | Portrait pixel-art untuk empat kartu pemilihan kelas, diskalakan tanpa blur dari sprite idle. |
 | `public/sfx/*.wav` | 44.1 kHz, 16-bit Mono PCM | 6 efek suara sintesis prosedural (`shoot`, `reload`, `hit`, `lightning`, `explosion`, `xp_pickup`). |
 
 ---
@@ -47,7 +48,7 @@ Dokumen ini mencatat spesifikasi teknis seluruh **14 aset visual MVP** dan **6 e
 
 ## 3. Cara Regenerasi Aset
 
-Jika ingin mengubah palet warna atau menambah variasi frame baru, jalankan kembali skrip generator dari direktori proyek:
+Jika ingin mengubah palet warna, menambah variasi frame, atau memperbarui portrait kelas, jalankan kembali skrip generator dari direktori proyek:
 
 ```bash
 python tools/generate_mvp_assets.py

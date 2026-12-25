@@ -2,20 +2,20 @@
   {
     "id": "ballistics_double_shot",
     "name": "Double Shot",
-    "description": "+1 Projectile, +10° Spread, -12% Attack Damage.",
+    "description": "+1 Projectile, +10° Spread, -18% Attack Damage.",
     "tree": "ballistics",
     "tier": 1,
     "prerequisites": [],
     "stats": {
       "projectileCountAdd": 1,
       "spreadDegAdd": 10,
-      "damageMult": 0.88
+      "damageMult": 0.82
     }
   },
   {
     "id": "ballistics_splinter",
     "name": "Splinter",
-    "description": "OnHit splits attacks into 2 sharp shards dealing 50% damage.",
+    "description": "OnHit splits attacks into 2 sharp shards, each dealing 35% damage.",
     "tree": "ballistics",
     "tier": 2,
     "prerequisites": ["ballistics_double_shot"],
@@ -25,7 +25,7 @@
         "actionId": "SPAWN_SPLINTERS",
         "params": {
           "count": 2,
-          "damageRatio": 0.5,
+          "damageRatio": 0.35,
           "spreadDeg": 42
         }
       }
@@ -34,25 +34,26 @@
   {
     "id": "ballistics_ricochet",
     "name": "Ricochet",
-    "description": "Attacks bounce or chain up to 2 times toward nearby enemies within 4.5m.",
+    "description": "Attacks bounce or chain up to 2 times toward nearby enemies within 4.0m.",
     "tree": "ballistics",
     "tier": 2,
     "prerequisites": ["ballistics_double_shot"],
     "stats": {
       "pierceAdd": 2,
-      "ricochetRange": 4.5
+      "ricochetRange": 4.0
     }
   },
   {
     "id": "ballistics_fusillade",
     "name": "Fusillade",
-    "description": "+2 Projectiles. Every 3rd attack unleashes a 360° nova of 8 bolts.",
+    "description": "+1 Projectile and -12% Attack Damage. Every 3rd attack unleashes a 360° nova of 6 bolts.",
     "tree": "ballistics",
     "tier": 3,
     "prerequisites": ["ballistics_splinter", "ballistics_ricochet"],
     "requireAnyPrerequisite": true,
     "stats": {
-      "projectileCountAdd": 2
+      "projectileCountAdd": 1,
+      "damageMult": 0.88
     },
     "hooks": [
       {
@@ -60,8 +61,8 @@
         "actionId": "EVERY_NTH_NOVA",
         "params": {
           "nth": 3,
-          "count": 8,
-          "damageRatio": 0.65
+          "count": 6,
+          "damageRatio": 0.45
         }
       }
     ]
@@ -69,7 +70,7 @@
   {
     "id": "lightning_static_charge",
     "name": "Static Charge",
-    "description": "Every 4th attack strikes the hit enemy with Lightning (Shock + 26 dmg).",
+    "description": "Every 4th attack calls Lightning for 0.8x base damage and applies Shock once per attack.",
     "tree": "lightning",
     "tier": 1,
     "prerequisites": [],
@@ -79,7 +80,7 @@
         "actionId": "NTH_SHOT_LIGHTNING",
         "params": {
           "nth": 4,
-          "damage": 26,
+          "damageRatio": 0.8,
           "jumps": 0
         }
       }
@@ -99,7 +100,7 @@
   {
     "id": "lightning_energized_reload",
     "name": "Energized Recovery",
-    "description": "OnReloadEnd zaps 4 nearby enemies and boosts Move Speed +25% for 2.2s.",
+    "description": "OnReloadEnd zaps 3 nearby enemies for 0.75x base damage and boosts Move Speed +25% for 1.8s.",
     "tree": "lightning",
     "tier": 2,
     "prerequisites": ["lightning_static_charge"],
@@ -108,9 +109,9 @@
         "event": "OnReloadEnd",
         "actionId": "RELOAD_LIGHTNING_SURGE",
         "params": {
-          "targets": 4,
-          "damage": 30,
-          "speedBuffDuration": 2.2
+          "targets": 3,
+          "damageRatio": 0.75,
+          "speedBuffDuration": 1.8
         }
       }
     ]
@@ -118,7 +119,7 @@
   {
     "id": "lightning_thunderhead",
     "name": "Thunderhead",
-    "description": "Every OnHit has a 25% chance to call down a Lightning strike.",
+    "description": "Every OnHit has an 18% chance to call down Lightning for 0.8x base damage.",
     "tree": "lightning",
     "tier": 3,
     "prerequisites": ["lightning_chain", "lightning_energized_reload"],
@@ -128,8 +129,8 @@
         "event": "OnHit",
         "actionId": "CHANCE_LIGHTNING_STRIKE",
         "params": {
-          "chance": 0.25,
-          "damage": 32
+          "chance": 0.18,
+          "damageRatio": 0.8
         }
       }
     ]
@@ -155,7 +156,7 @@
   {
     "id": "fire_wildfire",
     "name": "Wildfire",
-    "description": "OnKill spreads Burn to all enemies within 3.2m of a burning target.",
+    "description": "OnKill spreads Burn (13 DPS for 2.5s) to enemies within 3.0m of a burning target.",
     "tree": "fire",
     "tier": 2,
     "prerequisites": ["fire_ignition"],
@@ -164,9 +165,9 @@
         "event": "OnKill",
         "actionId": "SPREAD_BURN_ON_KILL",
         "params": {
-          "radius": 3.2,
-          "dps": 16,
-          "duration": 3.0
+          "radius": 3.0,
+          "dps": 13,
+          "duration": 2.5
         }
       }
     ]
@@ -174,7 +175,7 @@
   {
     "id": "fire_cinder_nova",
     "name": "Cinder Nova",
-    "description": "OnReloadStart fires a 360° ring of 10 burning embers.",
+    "description": "OnReloadStart fires a 360° ring of 8 burning embers, each dealing 0.4x base damage.",
     "tree": "fire",
     "tier": 2,
     "prerequisites": ["fire_ignition"],
@@ -183,8 +184,8 @@
         "event": "OnReloadStart",
         "actionId": "CINDER_RING",
         "params": {
-          "count": 10,
-          "damageRatio": 0.6
+          "count": 8,
+          "damageRatio": 0.4
         }
       }
     ]
@@ -192,32 +193,32 @@
   {
     "id": "fire_inferno",
     "name": "Inferno",
-    "description": "+50% Burn DPS and attacks deal +30% bonus damage to burning targets.",
+    "description": "+40% Burn DPS and attacks deal +20% bonus damage to burning targets.",
     "tree": "fire",
     "tier": 3,
     "prerequisites": ["fire_wildfire", "fire_cinder_nova"],
     "requireAnyPrerequisite": true,
     "stats": {
-      "burnDamageMult": 1.5,
-      "bonusVsBurnMult": 1.3
+      "burnDamageMult": 1.4,
+      "bonusVsBurnMult": 1.2
     }
   },
   {
     "id": "reload_quick_hands",
     "name": "Quick Hands",
-    "description": "+35% Reload/Recovery Speed and +2 Max Ammo/Stamina.",
+    "description": "+20% Reload/Recovery Speed and +1 Max Ammo/Stamina.",
     "tree": "reload",
     "tier": 1,
     "prerequisites": [],
     "stats": {
-      "reloadSpeedMult": 1.35,
-      "maxAmmoAdd": 2
+      "reloadSpeedMult": 1.2,
+      "maxAmmoAdd": 1
     }
   },
   {
     "id": "reload_fresh_clip",
     "name": "Fresh Momentum",
-    "description": "OnReloadEnd grants +55% Attack Speed for 2.2 seconds.",
+    "description": "OnReloadEnd grants +55% Attack Speed for 1.8 seconds.",
     "tree": "reload",
     "tier": 2,
     "prerequisites": ["reload_quick_hands"],
@@ -226,7 +227,7 @@
         "event": "OnReloadEnd",
         "actionId": "FRESH_CLIP_BUFF",
         "params": {
-          "duration": 2.2
+          "duration": 1.8
         }
       }
     ]
@@ -234,19 +235,19 @@
   {
     "id": "reload_siege_stance",
     "name": "Siege Stance",
-    "description": "Standing stationary grants 35% free-ammo/stamina chance and +20% Attack Speed.",
+    "description": "Standing stationary grants 25% free-ammo/stamina chance and +15% Attack Speed.",
     "tree": "reload",
     "tier": 2,
     "prerequisites": ["reload_quick_hands"],
     "stats": {
-      "siegeFreeAmmoChance": 0.35,
-      "siegeFireRateMult": 1.2
+      "siegeFreeAmmoChance": 0.25,
+      "siegeFireRateMult": 1.15
     }
   },
   {
     "id": "reload_shockwave_mag",
     "name": "Shockwave Burst",
-    "description": "OnReloadEnd unleashes a kinetic shockwave knocking back & damaging foes.",
+    "description": "OnReloadEnd unleashes a 3.6m kinetic shockwave for 0.8x base damage with heavy knockback.",
     "tree": "reload",
     "tier": 3,
     "prerequisites": ["reload_fresh_clip", "reload_siege_stance"],
@@ -256,9 +257,9 @@
         "event": "OnReloadEnd",
         "actionId": "RELOAD_SHOCKWAVE",
         "params": {
-          "radius": 4.2,
-          "damage": 45,
-          "knockback": 7.5
+          "radius": 3.6,
+          "damageRatio": 0.8,
+          "knockback": 6.0
         }
       }
     ]
@@ -267,20 +268,20 @@
   {
     "id": "arbalest_heavy_quarrels",
     "name": "Heavy Quarrels",
-    "description": "[Crossbow] +25% Bolt Damage and +1 Pierce.",
+    "description": "[Crossbow] +20% Bolt Damage and +1 Pierce.",
     "tree": "arbalest",
     "tier": 1,
     "classId": "vesper",
     "prerequisites": [],
     "stats": {
-      "damageMult": 1.25,
+      "damageMult": 1.2,
       "pierceAdd": 1
     }
   },
   {
     "id": "arbalest_split_string",
     "name": "Split-String Burst",
-    "description": "[Crossbow] Final bolt in magazine fires a 5-bolt fan volley.",
+    "description": "[Crossbow] Final bolt in magazine fires a 5-bolt fan volley, each dealing 55% damage.",
     "tree": "arbalest",
     "tier": 2,
     "classId": "vesper",
@@ -292,7 +293,7 @@
         "params": {
           "count": 5,
           "spreadDeg": 44,
-          "damageRatio": 0.75
+          "damageRatio": 0.55
         }
       }
     ]
@@ -300,20 +301,20 @@
   {
     "id": "arbalest_auto_winch",
     "name": "Auto-Winch",
-    "description": "[Crossbow] +35% Reload Speed and +20% Siege Fire Rate.",
+    "description": "[Crossbow] +25% Reload Speed and +10% Siege Fire Rate.",
     "tree": "arbalest",
     "tier": 2,
     "classId": "vesper",
     "prerequisites": ["arbalest_heavy_quarrels"],
     "stats": {
-      "reloadSpeedMult": 1.35,
-      "siegeFireRateMult": 1.2
+      "reloadSpeedMult": 1.25,
+      "siegeFireRateMult": 1.1
     }
   },
   {
     "id": "arbalest_rail_bolt",
     "name": "Rail-Bolt Overdrive",
-    "description": "[Crossbow] Every 3rd shot fires a massive hyper-velocity rail-bolt (+80% dmg, +4 pierce).",
+    "description": "[Crossbow] Every 3rd shot fires a hyper-velocity rail-bolt (+50% damage, +3 pierce).",
     "tree": "arbalest",
     "tier": 3,
     "classId": "vesper",
@@ -325,8 +326,8 @@
         "actionId": "RAIL_BOLT_NTH",
         "params": {
           "nth": 3,
-          "damageRatio": 1.8,
-          "pierce": 4
+          "damageRatio": 1.5,
+          "pierce": 3
         }
       }
     ]
@@ -335,14 +336,14 @@
   {
     "id": "tempest_razor_gale",
     "name": "Razor Gale",
-    "description": "[Glaive] +25% Slash Reach and +20% Attack Speed.",
+    "description": "[Glaive] +18% Slash Reach and +12% Attack Speed.",
     "tree": "tempest",
     "tier": 1,
     "classId": "kaelen",
     "prerequisites": [],
     "stats": {
-      "projectileRadiusMult": 1.25,
-      "fireRateMult": 1.2
+      "projectileRadiusMult": 1.18,
+      "fireRateMult": 1.12
     }
   },
   {
@@ -358,7 +359,7 @@
         "event": "OnFire",
         "actionId": "LAUNCH_WIND_SLASH",
         "params": {
-          "damageRatio": 0.65,
+          "damageRatio": 0.4,
           "speed": 15.5,
           "life": 0.65
         }
@@ -368,7 +369,7 @@
   {
     "id": "tempest_flow_state",
     "name": "Flow State",
-    "description": "[Glaive] Stamina Recovery grants 3 rapid stamina-free slashes (+50% Attack Speed).",
+    "description": "[Glaive] Stamina Recovery grants 2 rapid stamina-free slashes (+50% Attack Speed).",
     "tree": "tempest",
     "tier": 2,
     "classId": "kaelen",
@@ -378,7 +379,7 @@
         "event": "OnReloadEnd",
         "actionId": "GRANT_FLOW_STATE",
         "params": {
-          "charges": 3
+          "charges": 2
         }
       }
     ]
@@ -398,7 +399,7 @@
         "actionId": "PHANTOM_ECHO_SLASH",
         "params": {
           "nth": 4,
-          "damageRatio": 0.95
+          "damageRatio": 0.75
         }
       }
     ]
@@ -407,33 +408,33 @@
   {
     "id": "colossus_cleaving_edge",
     "name": "Cleaving Edge",
-    "description": "[Greatsword] +30% Cleave Reach and +65% Knockback Force.",
+    "description": "[Greatsword] +20% Cleave Reach and +40% Knockback Force.",
     "tree": "colossus",
     "tier": 1,
     "classId": "thane",
     "prerequisites": [],
     "stats": {
-      "projectileRadiusMult": 1.3,
-      "knockbackMult": 1.65
+      "projectileRadiusMult": 1.2,
+      "knockbackMult": 1.4
     }
   },
   {
     "id": "colossus_searing_blade",
     "name": "Searing Blade",
-    "description": "[Greatsword] Slashes ignite foes with Burn (18 DPS) & deal +25% bonus vs burning.",
+    "description": "[Greatsword] Slashes ignite foes with Burn (16 DPS) and deal +20% bonus damage to burning foes.",
     "tree": "colossus",
     "tier": 2,
     "classId": "thane",
     "prerequisites": ["colossus_cleaving_edge"],
     "stats": {
-      "bonusVsBurnMult": 1.25
+      "bonusVsBurnMult": 1.2
     },
     "hooks": [
       {
         "event": "OnHit",
         "actionId": "APPLY_BURN",
         "params": {
-          "dps": 18,
+          "dps": 16,
           "duration": 3.0
         }
       }
@@ -442,20 +443,20 @@
   {
     "id": "colossus_unstoppable",
     "name": "Unstoppable Advance",
-    "description": "[Greatsword] +15% Move Speed and OnKill grants +25% Move Speed surge for 1.8s.",
+    "description": "[Greatsword] +12% Move Speed and OnKill grants +25% Move Speed surge for 1.5s.",
     "tree": "colossus",
     "tier": 2,
     "classId": "thane",
     "prerequisites": ["colossus_cleaving_edge"],
     "stats": {
-      "moveSpeedMult": 1.15
+      "moveSpeedMult": 1.12
     },
     "hooks": [
       {
         "event": "OnKill",
         "actionId": "KILL_SPEED_SURGE",
         "params": {
-          "duration": 1.8
+          "duration": 1.5
         }
       }
     ]
@@ -474,8 +475,8 @@
         "event": "OnFire",
         "actionId": "FULL_STAMINA_QUAKE",
         "params": {
-          "damageRatio": 1.1,
-          "radius": 3.6
+          "damageRatio": 1.0,
+          "radius": 3.2
         }
       }
     ]
@@ -484,14 +485,15 @@
   {
     "id": "occult_twin_hex",
     "name": "Twin Hex Orbs",
-    "description": "[Scepter] +1 Hex Orb Projectile and +25% Orb Size.",
+    "description": "[Scepter] +1 Hex Orb Projectile, +15% Orb Size, and -10% attack damage.",
     "tree": "occult",
     "tier": 1,
     "classId": "mirella",
     "prerequisites": [],
     "stats": {
       "projectileCountAdd": 1,
-      "projectileRadiusMult": 1.25
+      "projectileRadiusMult": 1.15,
+      "damageMult": 0.9
     }
   },
   {
@@ -515,7 +517,7 @@
   {
     "id": "occult_grave_detonation",
     "name": "Grave Detonation",
-    "description": "[Scepter] OnKill triggers a 2.8m occult soul blast (34 AoE dmg).",
+    "description": "[Scepter] OnKill triggers a 2.5m occult soul blast for 0.75x base damage.",
     "tree": "occult",
     "tier": 2,
     "classId": "mirella",
@@ -525,8 +527,8 @@
         "event": "OnKill",
         "actionId": "GRAVE_BLAST",
         "params": {
-          "radius": 2.8,
-          "damage": 34
+          "radius": 2.5,
+          "damageRatio": 0.75
         }
       }
     ]
@@ -534,7 +536,7 @@
   {
     "id": "occult_astral_orbit",
     "name": "Astral Orbit",
-    "description": "[Scepter] OnReloadEnd summons 5 orbiting soul orbs around you for 3.2s.",
+    "description": "[Scepter] OnReloadEnd summons 4 orbiting soul orbs around you for 2.8s, each dealing 0.5x damage.",
     "tree": "occult",
     "tier": 3,
     "classId": "mirella",
@@ -545,9 +547,76 @@
         "event": "OnReloadEnd",
         "actionId": "SUMMON_ORBIT_ORBS",
         "params": {
-          "count": 5,
-          "duration": 3.2,
-          "damageRatio": 0.7
+          "count": 4,
+          "duration": 2.8,
+          "damageRatio": 0.5
+        }
+      }
+    ]
+  },
+  {
+    "id": "frost_frostbite",
+    "name": "Frostbite",
+    "description": "Hits have an 18% chance to Freeze enemies for 0.9s.",
+    "tree": "frost",
+    "tier": 1,
+    "prerequisites": [],
+    "hooks": [
+      {
+        "event": "OnHit",
+        "actionId": "CHANCE_FREEZE",
+        "params": {
+          "chance": 0.18,
+          "duration": 0.9
+        }
+      }
+    ]
+  },
+  {
+    "id": "frost_icebound",
+    "name": "Icebound",
+    "description": "+20% Freeze duration and +15% damage against Frozen enemies.",
+    "tree": "frost",
+    "tier": 2,
+    "prerequisites": ["frost_frostbite"],
+    "stats": {
+      "freezeDurationMult": 1.2,
+      "bonusVsFreezeMult": 1.15
+    }
+  },
+  {
+    "id": "frost_rime_burst",
+    "name": "Rime Burst",
+    "description": "On reload or recovery, freeze nearby enemies within 2.8m for 0.85s.",
+    "tree": "frost",
+    "tier": 2,
+    "prerequisites": ["frost_frostbite"],
+    "hooks": [
+      {
+        "event": "OnReloadEnd",
+        "actionId": "RIME_BURST",
+        "params": {
+          "radius": 2.8,
+          "duration": 0.85
+        }
+      }
+    ]
+  },
+  {
+    "id": "frost_glacial_rupture",
+    "name": "Glacial Rupture",
+    "description": "Killing a Frozen enemy shatters it for 0.85x base damage in a 2.5m area.",
+    "tree": "frost",
+    "tier": 3,
+    "prerequisites": ["frost_icebound", "frost_rime_burst"],
+    "requireAnyPrerequisite": true,
+    "hooks": [
+      {
+        "event": "OnKill",
+        "actionId": "SHATTER_FROZEN_KILL",
+        "params": {
+          "radius": 2.5,
+          "damageRatio": 0.85
         }
       }
     ]

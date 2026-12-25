@@ -24,7 +24,8 @@ export type TreeId =
   | 'arbalest'
   | 'tempest'
   | 'colossus'
-  | 'occult';
+  | 'occult'
+  | 'frost';
 
 export interface ClassDefinition {
   id: ClassId;
@@ -85,6 +86,8 @@ export interface ModifierStats {
   knockbackMult?: number;
   pickupRadiusMult?: number;
   skillCooldownMult?: number;
+  bonusVsFreezeMult?: number;
+  freezeDurationMult?: number;
 }
 
 export interface ModifierNode {
@@ -121,6 +124,8 @@ export interface ComputedPlayerStats {
   projectileRadius: number;
   knockback: number;
   skillCooldownMult: number;
+  bonusVsFreezeMult: number;
+  freezeDurationMult: number;
 }
 
 export type SoundCue =

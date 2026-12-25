@@ -2,18 +2,18 @@
   {
     "id": "synergy_overload",
     "name": "OVERLOAD",
-    "description": "Cross-Synergy: Enemies afflicted with Burn + Shock detonate in a 4.0m plasma blast (95 AoE dmg).",
+    "description": "Cross-Synergy: Burn + Shock detonate in a 3.4m plasma blast for 1.35x base damage.",
     "tree": "fire",
     "tier": "synergy",
-    "prerequisites": ["fire_inferno", "lightning_thunderhead"],
+    "prerequisites": ["fire_ignition", "lightning_static_charge"],
     "requireAnyPrerequisite": false,
     "hooks": [
       {
         "event": "OnStatusCombo",
         "actionId": "OVERLOAD_DETONATION",
         "params": {
-          "radius": 4.0,
-          "damage": 95
+          "radius": 3.4,
+          "damageRatio": 1.35
         }
       }
     ]
@@ -21,7 +21,7 @@
   {
     "id": "synergy_storm_volley",
     "name": "STORM VOLLEY",
-    "description": "Cross-Synergy: Every OnReloadEnd fires 12 electrified bullets in 360° that trigger Lightning on hit.",
+    "description": "Cross-Synergy: Every OnReloadEnd fires 10 electrified bullets in 360° that deal 0.45x damage and can trigger Lightning on hit.",
     "tree": "lightning",
     "tier": "synergy",
     "prerequisites": ["ballistics_fusillade", "lightning_thunderhead"],
@@ -31,8 +31,8 @@
         "event": "OnReloadEnd",
         "actionId": "STORM_VOLLEY_NOVA",
         "params": {
-          "count": 12,
-          "damageRatio": 0.85
+          "count": 10,
+          "damageRatio": 0.45
         }
       }
     ]
@@ -40,10 +40,10 @@
   {
     "id": "synergy_hellfire_mag",
     "name": "HELLFIRE MAGAZINE",
-    "description": "Cross-Synergy: For 2.5s after Reload, every bullet ignites foes AND splits into 2 flaming shards.",
+    "description": "Cross-Synergy: For 1.8s after Reload, every hit ignites foes and splits into 2 flaming shards dealing 35% damage each.",
     "tree": "reload",
     "tier": "synergy",
-    "prerequisites": ["fire_inferno", "reload_shockwave_mag"],
+    "prerequisites": ["fire_inferno", "reload_fresh_clip"],
     "requireAnyPrerequisite": false,
     "hooks": [
       {
@@ -51,7 +51,45 @@
         "actionId": "HELLFIRE_POST_RELOAD_HIT",
         "params": {
           "splinterCount": 2,
-          "damageRatio": 0.55
+          "damageRatio": 0.35
+        }
+      }
+    ]
+  },
+  {
+    "id": "synergy_thermal_shatter",
+    "name": "THERMAL SHATTER",
+    "description": "Cross-Synergy: applying Burn to a Frozen enemy, or Freeze to a Burning enemy, detonates a 2.6m blast for 0.95x base damage.",
+    "tree": "frost",
+    "tier": "synergy",
+    "prerequisites": ["fire_ignition", "frost_frostbite"],
+    "requireAnyPrerequisite": false,
+    "hooks": [
+      {
+        "event": "OnStatusCombo",
+        "actionId": "THERMAL_SHATTER",
+        "params": {
+          "radius": 2.6,
+          "damageRatio": 0.95
+        }
+      }
+    ]
+  },
+  {
+    "id": "synergy_superconductor",
+    "name": "SUPERCONDUCT",
+    "description": "Cross-Synergy: applying Shock to a Frozen enemy, or Freeze to a Shocked enemy, chains Lightning for 0.55x base damage through 1 extra foe.",
+    "tree": "lightning",
+    "tier": "synergy",
+    "prerequisites": ["lightning_static_charge", "frost_frostbite"],
+    "requireAnyPrerequisite": false,
+    "hooks": [
+      {
+        "event": "OnStatusCombo",
+        "actionId": "SUPERCONDUCT_CHAIN",
+        "params": {
+          "damageRatio": 0.55,
+          "extraJumps": 1
         }
       }
     ]

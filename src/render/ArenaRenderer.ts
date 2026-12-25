@@ -9,6 +9,11 @@ import {
   MAX_VFX,
   VfxType,
 } from '../core/GameEngine';
+import {
+  getWeaponGripPoint,
+  getWeaponMuzzlePoint,
+  WEAPON_PRESENTATION,
+} from '../core/weaponPresentation';
 import { StatusFlag } from '../core/types';
 import { LoadedAtlas } from './AtlasLoader';
 import { InstancedSpriteBatch } from './InstancedSpriteBatch';
@@ -420,11 +425,14 @@ export class ArenaRenderer {
         engine.enemyFlash[i]
       );
 
-      // Status icon above enemy head
-      if ((status & StatusFlag.BURN) !== 0 && eIdx < this.entityBatch.capacity) {
+      // Show both opposing elements when a combo is primed.
+      const hasBurn = (status & StatusFlag.BURN) !== 0;
+      const hasFreeze = (status & StatusFlag.FREEZE) !== 0;
+      const statusOffset = hasBurn && hasFreeze ? 0.22 : 0;
+      if (hasBurn && eIdx < this.entityBatch.capacity) {
         this.entityBatch.setInstance(
           eIdx++,
-          ex,
+          ex - statusOffset,
           yLift + scale * 0.55,
           -ey - 0.05,
           0.42,
@@ -433,10 +441,11 @@ export class ArenaRenderer {
           CAMERA_TILT_RAD,
           burnIconUv
         );
-      } else if ((status & StatusFlag.FREEZE) !== 0 && eIdx < this.entityBatch.capacity) {
+      }
+      if (hasFreeze && eIdx < this.entityBatch.capacity) {
         this.entityBatch.setInstance(
           eIdx++,
-          ex,
+          ex + statusOffset,
           yLift + scale * 0.55,
           -ey - 0.05,
           0.42,
@@ -474,36 +483,82 @@ export class ArenaRenderer {
       invulnBlink
     );
 
-    // Weapon Sprite (supports both ranged aim & melee swing arcs)
+    // Anchor the atlas pivot at the character's weapon hand.
+    const weaponId = engine.activeClass.id;
+    const weaponProfile = WEAPON_PRESENTATION[weaponId];
     const weaponUv = this.atlas.getFrameUv(engine.activeClass.weaponSprite);
+    const framePivot: [number, number] =
+      this.atlas.data.frames[engine.activeClass.weaponSprite]?.pivot ??
+      [weaponProfile.pivotX, weaponProfile.pivotY];
     const aim = engine.playerAimAngle;
     const isMelee = engine.activeClass.archetype === 'melee';
+    const grip = getWeaponGripPoint(
+      engine.playerX,
+      engine.playerY,
+      engine.playerFacing,
+      aim,
+      weaponProfile
+    );
+
+    let gripX = grip.x;
+    let gripY = grip.y;
     let weaponAngle = aim;
-    let pivotOffset = 0.28;
-    let wScaleX = 0.95;
-    let wScaleY = 0.64;
+    let weaponScaleX = weaponProfile.scaleX;
+    let weaponScaleY = weaponProfile.scaleY;
 
     if (isMelee) {
-      wScaleX = engine.activeClass.id === 'thane' ? 1.38 : 1.24;
-      wScaleY = engine.activeClass.id === 'thane' ? 0.86 : 0.78;
-      pivotOffset = 0.36;
-      const swingT = Math.min(1, engine.meleeSwingTimer / 0.18);
-      const restOffset = -0.85 * engine.meleeSwingDir;
-      const swingArc = swingT > 0 ? (0.5 - swingT) * 2.2 * engine.meleeSwingDir : restOffset;
-      weaponAngle = aim + swingArc;
+      const swingDuration = weaponId === 'thane' ? 0.24 : 0.2;
+      const swingActive = engine.meleeSwingTimer > 0;
+      const swingProgress = swingActive
+        ? Math.max(0, Math.min(1, 1 - engine.meleeSwingTimer / swingDuration))
+        : 0;
+      const swingEase = swingProgress * swingProgress * (3 - 2 * swingProgress);
+
+      weaponAngle = swingActive
+        ? aim + (-0.45 + swingEase) * weaponProfile.swingArc * engine.meleeSwingDir
+        : aim - weaponProfile.restAngle * engine.meleeSwingDir;
+
+      if (swingActive) {
+        const swingPulse = Math.sin(swingProgress * Math.PI);
+        gripY += swingPulse * weaponProfile.swingLift;
+        weaponScaleX *= 1 + swingPulse * (weaponId === 'thane' ? 0.07 : 0.035);
+      }
+    } else {
+      const shotPulse = Math.max(0, Math.min(1, engine.muzzleFlashTimer / 0.06));
+      const reloadProgress = Math.max(
+        0,
+        Math.min(1, 1 - engine.reloadTimer / Math.max(0.1, engine.stats.reloadDuration))
+      );
+      const reloadPulse = engine.isReloading ? Math.sin(reloadProgress * Math.PI) : 0;
+      const idleSway = Math.sin(this.animClock * 3.7 + (weaponId === 'mirella' ? 0.7 : 0)) * 0.018;
+
+      weaponAngle =
+        aim +
+        idleSway +
+        engine.playerFacing * reloadPulse * weaponProfile.reloadTilt -
+        engine.playerFacing * shotPulse * 0.045;
+      gripX -= Math.cos(aim) * weaponProfile.recoil * shotPulse;
+      gripY -= Math.sin(aim) * weaponProfile.recoil * shotPulse;
+      gripY -= reloadPulse * 0.045;
     }
 
     const flipY = Math.cos(weaponAngle) < 0 ? -1 : 1;
-    const gx = engine.playerX + Math.cos(weaponAngle) * pivotOffset;
-    const gy = engine.playerY + Math.sin(weaponAngle) * pivotOffset;
+    const localGripX = (framePivot[0] - 0.5) * weaponScaleX;
+    const localGripY = (0.5 - framePivot[1]) * weaponScaleY * flipY;
+    const angleCos = Math.cos(weaponAngle);
+    const angleSin = Math.sin(weaponAngle);
+    const pivotOffsetX = angleCos * localGripX - angleSin * localGripY;
+    const pivotOffsetY = angleSin * localGripX + angleCos * localGripY;
+    const weaponCenterX = gripX - pivotOffsetX;
+    const weaponCenterY = gripY - pivotOffsetY;
 
     this.entityBatch.setInstance(
       eIdx++,
-      gx,
+      weaponCenterX,
       0.48,
-      -gy - 0.04,
-      wScaleX,
-      wScaleY * flipY,
+      -weaponCenterY - 0.04,
+      weaponScaleX,
+      weaponScaleY * flipY,
       weaponAngle,
       CAMERA_TILT_RAD,
       weaponUv
@@ -516,8 +571,15 @@ export class ArenaRenderer {
 
     if (engine.muzzleFlashTimer > 0) {
       const flashUv = this.atlas.getAnimUv('muzzle_flash', this.animClock * 30);
-      const mx = engine.playerX + Math.cos(aim) * 0.88;
-      const my = engine.playerY + Math.sin(aim) * 0.88;
+      const muzzle = getWeaponMuzzlePoint(
+        engine.playerX,
+        engine.playerY,
+        engine.playerFacing,
+        aim,
+        weaponId
+      );
+      const mx = muzzle.x;
+      const my = muzzle.y;
       this.vfxBatch.setInstance(
         vIdx++,
         mx,

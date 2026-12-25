@@ -10,6 +10,7 @@ export interface HookPayload {
   shotNumber?: number;
   isChildProjectile?: boolean;
   elementFlags?: number;
+  statusFlag?: number;
   wasFullAmmo?: boolean;
   params: Record<string, number | string | boolean>;
 }

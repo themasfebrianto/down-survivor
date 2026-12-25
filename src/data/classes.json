@@ -13,7 +13,7 @@
     "passiveName": "Anchored Precision",
     "passiveDesc": "Standing still (Siege Stance) grants +25% Fire Rate & 20% chance not to consume bolts.",
     "activeSkillName": "Shrapnel Volley",
-    "activeSkillDesc": "Fires a 7-bolt explosive fan with heavy knockback.",
+    "activeSkillDesc": "Fires a 7-bolt fan that sweeps a wide arc in front of you.",
     "activeCooldown": 6.5,
     "baseStats": {
       "maxHp": 6,

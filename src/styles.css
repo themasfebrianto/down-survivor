@@ -291,6 +291,15 @@ body,
   color: #fde68a;
 }
 
+.upgrade-card.tree-frost .tree-tag,
+.mod-chip.tree-frost {
+  color: #7dd3fc;
+}
+
+.upgrade-card.tree-frost {
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
 /* Modal Backdrop & LevelUp Draft */
 .modal-backdrop {
   position: absolute;
@@ -634,6 +643,27 @@ body,
   }
 }
 
+@media (max-width: 560px) {
+  .class-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .class-select-container {
+    padding: 16px;
+  }
+
+  .class-portrait-frame {
+    flex-basis: 74px;
+    width: 74px;
+    height: 74px;
+  }
+
+  .class-portrait {
+    width: 70px;
+    height: 70px;
+  }
+}
+
 .class-card {
   cursor: pointer;
   display: flex;
@@ -656,13 +686,63 @@ body,
   box-shadow: 0 0 24px rgba(56, 189, 248, 0.22);
 }
 
+.class-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin-bottom: 9px;
+}
+
+.class-portrait-frame {
+  position: relative;
+  display: grid;
+  flex: 0 0 82px;
+  place-items: center;
+  width: 82px;
+  height: 82px;
+  overflow: hidden;
+  border: 1px solid var(--class-accent, #38bdf8);
+  border-radius: 9px;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(148, 163, 184, 0.2), transparent 58%),
+    linear-gradient(145deg, rgba(30, 41, 59, 0.92), rgba(2, 6, 23, 0.96));
+  box-shadow: inset 0 0 20px rgba(2, 6, 23, 0.72);
+}
+
+.class-portrait-frame::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border: 1px solid var(--class-accent, #38bdf8);
+  border-radius: 50%;
+  opacity: 0.35;
+}
+
+.class-portrait {
+  position: relative;
+  z-index: 1;
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.72));
+}
+
+.class-card-identity {
+  min-width: 0;
+  flex: 1;
+}
+
 .class-card-top {
   display: flex;
-  justify-content: space-between;
-  font-size: 10px;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.06em;
-  margin-bottom: 8px;
+  margin-bottom: 5px;
 }
 
 .archetype-pill {

@@ -48,14 +48,15 @@ Setiap kategori upgrade memiliki struktur pohon tetap sehingga pemain dapat mere
 * Node **Tier 3** baru terbuka setelah salah satu atau kedua cabang **Tier 2** diambil.
 
 ### Pilar 2: Cross-Tree Synergies
-Upgrade spesial di luar pohon reguler yang otomatis masuk ke *pool* kenaikan level jika pemain memiliki kombinasi **dua node Tier-3 dari pohon berbeda**.
+Synergy masuk ke *pool* draft setelah syarat modifier pemicunya terpenuhi. Combo elemen dasar terbuka dari node setup awal, sedangkan combo senjata tingkat lanjut meminta node Tier-3.
 
-| Nama Synergy | Syarat Pohon A (Tier 3) | Syarat Pohon B (Tier 3) | Efek Mekanik Gabungan |
-| :--- | :--- | :--- | :--- |
-| **Overload** | *Pyromancer* (Api / Burn) | *Stormcaller* (Petir / Shock) | Musuh yang terkena *Burn* dan *Shock* bersamaan meledak (AoE 3.5m) dan menyebarkan kedua status. |
-| **Shatter** | *Cryomancer* (Es / Freeze) | *Heavy Caliber* (Ukuran & Knockback) | Menembak musuh yang beku menghasilkan *3x Critical Damage* dan menyebarkan 4 serpihan es tajam. |
-| **Tesla Arc** | *Stormcaller* (Petir / Shock) | *Quick Reload* (Siklus Reload) | Setiap peluru yang ditembakkan dalam 2 detik setelah *reload* memancarkan rantai petir antar-musuh. |
-| **Perpetual Volley** | *Multishot* (Pecahan Peluru) | *Siege Stance* (Diam / Hemat Peluru) | Saat berdiri diam, pecahan peluru (*Splinter*) memiliki 50% peluang mengembalikan 1 amunisi ke magazen. |
+| Synergy | Syarat | Efek |
+| :--- | :--- | :--- |
+| **Overload** | Ignition + Static Charge | *Burn* dan *Shock* pada target yang sama meledak menjadi plasma AoE 3.4m untuk 1.35x damage dasar kelas. |
+| **Thermal Shatter** | Ignition + Frostbite | Menerapkan *Burn* ke target beku atau *Freeze* ke target terbakar memicu ledakan AoE 2.6m untuk 0.95x damage dasar kelas. |
+| **Superconduct** | Static Charge + Frostbite | Menerapkan *Shock* ke target beku atau *Freeze* ke target tersengat merantai petir ke 1 musuh tambahan, dengan damage awal 0.55x damage dasar kelas. |
+| **Storm Volley** | Fusillade + Thunderhead | Selesai *reload* menembakkan 10 proyektil petir melingkar, masing-masing memberi 0.45x damage dan bisa memicu petir. |
+| **Hellfire Magazine** | Inferno + Fresh Momentum | Selama 1.8 detik setelah *reload*, tembakan membakar target lalu pecah menjadi dua serpihan api (35% damage tiap serpihan). |
 
 ### Pilar 3: Event-Driven Lifecycle Hooks
 Modifier menempel pada siklus hidup tembakan dan entitas, bukan menulis ulang logika inti senjata:
@@ -84,16 +85,28 @@ Sebelum ronde dimulai, pemain meracik kombinasi awal:
 ## 5. Katalog Contoh Skill Tree (Starter Set)
 
 ### Pohon A: Ballistics (Proyektil)
-* **Tier 1 — Double Shot:** `+1 Projectile`, `+10° Spread`, `-15% Bullet Damage`.
-* **Tier 2A — Splinter:** `OnHit` memecah peluru menjadi 2 pecahan kecil (45% damage).
+* **Tier 1 — Double Shot:** `+1 Projectile`, `+10° Spread`, `-18% Attack Damage`.
+* **Tier 2A — Splinter:** `OnHit` memecah peluru menjadi 2 pecahan kecil (35% damage tiap pecahan).
 * **Tier 2B — Ricochet:** Proyektil memantul hingga 2 kali ke musuh terdekat dalam radius 4m.
-* **Tier 3 — Fusillade:** `+2 Projectiles`, setiap tembakan ke-3 menembakkan lingkaran peluru 360°.
+* **Tier 3 — Fusillade:** `+1 Projectile`, `-12% Attack Damage`, setiap tembakan ke-3 menembakkan nova 6 peluru 360°.
 
 ### Pohon B: Lightning (Petir)
-* **Tier 1 — Static Charge:** Setiap tembakan ke-4 menyambar musuh dengan petir (`Shock`, 25 damage).
+* **Tier 1 — Static Charge:** Setiap serangan ke-4 menyambar satu musuh dengan petir (`Shock`, `0.8x` damage dasar kelas).
 * **Tier 2A — Chain Lightning:** Sambaran petir melompat ke 2 musuh tambahan di sekitar target.
-* **Tier 2B — Energized Reload:** `OnReloadEnd` menyambar 5 musuh terdekat dan memulihkan 15% kecepatan gerak selama 2 detik.
-* **Tier 3 — Thunderhead:** Setiap efek `OnHit` memiliki 25% peluang memicu sambaran petir otomatis.
+* **Tier 2B — Energized Recovery:** `OnReloadEnd` menyambar hingga 3 musuh terdekat (`0.75x` damage dasar kelas) dan memberi +25% kecepatan gerak selama 1.8 detik.
+* **Tier 3 — Thunderhead:** Setiap efek `OnHit` memiliki 18% peluang memicu sambaran petir (`0.8x` damage dasar kelas).
+
+### Pohon C: Frost (Es)
+* **Tier 1 — Frostbite:** Serangan memiliki 18% peluang membekukan musuh selama 0.9 detik.
+* **Tier 2A — Icebound:** Durasi *Freeze* +20% dan damage ke musuh beku +15%.
+* **Tier 2B — Rime Burst:** `OnReloadEnd` membekukan musuh dalam radius 2.8m selama 0.85 detik.
+* **Tier 3 — Glacial Rupture:** Membunuh musuh beku memicu ledakan pecahan es radius 2.5m dengan damage 0.85x damage dasar kelas.
+
+### Jalur Combo per Karakter
+* **Vesper:** Crossbow dapat mengambil Frostbite untuk mengunci target, lalu memakai *pierce* atau *splinter* agar serangan tetap efektif dalam gerombolan.
+* **Kaelen:** Pasif sambaran setiap tiga ayunan memasangkan *Shock* dengan Frostbite untuk membuka Superconduct.
+* **Thane:** *Searing Blade* menyalakan target; Frostbite membuka Thermal Shatter sebelum tebasan berat.
+* **Mirella:** *Abyssal Nova* memberi sumber *Burn* untuk dipasangkan dengan Frostbite, sementara node Occult memanfaatkan ledakan kill.
 
 ---
 

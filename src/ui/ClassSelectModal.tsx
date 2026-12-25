@@ -45,13 +45,19 @@ export const ClassSelectModal: React.FC<ClassSelectModalProps> = ({
                   }
                 }}
               >
-                <div className="class-card-top">
-                  <span className="archetype-pill">{cls.archetype.toUpperCase()}</span>
-                  <span className="tree-pill">{cls.signatureTreeLabel}</span>
+                <div className="class-card-heading">
+                  <div className="class-portrait-frame" aria-hidden="true">
+                    <img className="class-portrait" src={`/portraits/${cls.id}.png`} alt="" />
+                  </div>
+                  <div className="class-card-identity">
+                    <div className="class-card-top">
+                      <span className="archetype-pill">{cls.archetype.toUpperCase()}</span>
+                      <span className="tree-pill">{cls.signatureTreeLabel}</span>
+                    </div>
+                    <h2 className="class-name">{cls.name}</h2>
+                    <div className="class-title">{cls.title}</div>
+                  </div>
                 </div>
-
-                <h2 className="class-name">{cls.name}</h2>
-                <div className="class-title">{cls.title}</div>
                 <div className="class-weapon">Weapon: {cls.weaponName}</div>
 
                 <div className="class-stats-mini">

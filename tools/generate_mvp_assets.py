@@ -150,203 +150,295 @@ def write_png(filepath: Path, canvas: PixelCanvas) -> None:
 # ---------------------------------------------------------------------------
 
 def make_player_vesper(frame_idx: int, is_run: bool) -> PixelCanvas:
-    """1a. Vesper — Siege Arbalest (Hunter) — 32x32 px (2 Idle, 4 Run)"""
+    """Vesper — Siege Arbalest: an angular hooded hunter with a red signal scarf."""
     c = PixelCanvas(32, 32)
-    outline = (12, 15, 24, 255)
-    cloak_dark = (46, 56, 86, 255)
-    cloak_mid = (72, 88, 132, 255)
-    rim_blue = (142, 174, 255, 255)
-    scarf = (214, 60, 88, 255)
+    outline = (10, 14, 24, 255)
+    cloak_shadow = (25, 34, 55, 255)
+    cloak_dark = (43, 57, 84, 255)
+    cloak_mid = (72, 94, 134, 255)
+    steel = (156, 185, 224, 255)
+    steel_hi = (211, 230, 255, 255)
+    leather = (112, 62, 48, 255)
+    scarf = (206, 48, 76, 255)
+    scarf_hi = (255, 112, 128, 255)
     eye_glow = (125, 252, 255, 255)
-    boot = (28, 32, 46, 255)
+    boot = (24, 28, 42, 255)
 
     bob = (1 if frame_idx == 1 else 0) if not is_run else (-1 if frame_idx in (1, 3) else 0)
 
     if not is_run:
-        c.rect(12, 26, 3, 4, boot)
-        c.rect(17, 26, 3, 4, boot)
+        c.rect(11, 26, 4, 4, boot)
+        c.rect(17, 26, 4, 4, boot)
     else:
         offsets = [(-2, 2), (0, 0), (2, -2), (0, 0)]
         lx, rx = offsets[frame_idx % 4]
-        c.rect(12 + lx, 25, 3, 4, boot)
-        c.rect(17 + rx, 25, 3, 4, boot)
+        c.rect(11 + lx, 25, 4, 5, boot)
+        c.rect(17 + rx, 25, 4, 5, boot)
 
-    cape_flare = (frame_idx % 2) if is_run else 0
-    for y in range(14 + bob, 27 + bob):
-        t = (y - (14 + bob)) / 13.0
+    # Split mantle gives Vesper a narrow, fast silhouette.
+    cape_flare = frame_idx % 2 if is_run else 0
+    for y in range(13 + bob, 27 + bob):
+        t = (y - (13 + bob)) / 14.0
         half_w = int(4 + t * (4 + cape_flare))
-        c.rect(16 - half_w, y, half_w * 2, 1, cloak_dark)
-        c.set(16 - half_w, y, rim_blue)
+        c.rect(16 - half_w, y, half_w * 2, 1, cloak_shadow)
+        c.set(16 - half_w, y, steel)
+        c.set(16 + half_w - 1, y, cloak_dark)
         if t > 0.35:
-            c.rect(16 - half_w + 2, y, max(1, half_w - 2), 1, cloak_mid)
+            c.rect(16 - half_w + 2, y, max(1, (half_w - 2) * 2), 1, cloak_mid)
 
-    c.rect(11, 13 + bob, 10, 2, scarf)
+    # Shoulder guards, leather harness and a bright center buckle.
+    c.rect(8, 13 + bob, 5, 5, cloak_dark)
+    c.rect(19, 13 + bob, 5, 5, cloak_dark)
+    c.rect(10, 14 + bob, 12, 9, cloak_shadow)
+    c.rect(12, 15 + bob, 8, 7, cloak_mid)
+    c.line(12, 14 + bob, 20, 21 + bob, leather, 2)
+    c.rect(14, 20 + bob, 4, 3, steel)
+    c.set(15, 21 + bob, eye_glow)
+    c.rect(8, 16 + bob, 3, 4, steel)
+    c.rect(21, 16 + bob, 3, 4, steel)
+
+    # Red scarf and split tails flutter on the run cycle.
+    c.rect(11, 12 + bob, 10, 2, scarf)
+    c.set(12, 12 + bob, scarf_hi)
     if is_run:
-        tail_x = 7 - (frame_idx % 2)
-        c.line(11, 14 + bob, tail_x, 16 + bob + (frame_idx % 2), scarf, 2)
+        tail_x = 6 - (frame_idx % 2)
+        c.line(11, 13 + bob, tail_x, 16 + bob + (frame_idx % 2), scarf, 2)
+        c.line(20, 13 + bob, 24 + (frame_idx % 2), 15 + bob, scarf_hi, 1)
 
-    c.rect(12, 9 + bob, 8, 4, (16, 18, 28, 255))
-    c.rect(14, 10 + bob, 2, 2, eye_glow)
-    c.rect(18, 10 + bob, 2, 2, eye_glow)
-
-    c.rect(8, 8 + bob, 16, 2, cloak_dark)
-    c.rect(9, 8 + bob, 6, 1, rim_blue)
-    c.rect(11, 6 + bob, 10, 2, cloak_mid)
-    c.rect(12, 4 + bob, 7, 2, cloak_dark)
-    c.rect(14, 2 + bob, 4, 2, rim_blue)
-    c.set(16, 1 + bob, rim_blue)
+    # Face slit sits under a broad, layered hunter hood.
+    c.rect(12, 8 + bob, 8, 5, (14, 18, 30, 255))
+    c.rect(13, 10 + bob, 6, 2, (24, 30, 42, 255))
+    c.rect(14, 10 + bob, 2, 1, eye_glow)
+    c.rect(18, 10 + bob, 2, 1, eye_glow)
+    c.rect(8, 7 + bob, 16, 2, cloak_shadow)
+    c.rect(10, 5 + bob, 12, 2, cloak_mid)
+    c.rect(12, 3 + bob, 8, 2, cloak_dark)
+    c.rect(14, 2 + bob, 5, 1, steel)
+    c.set(16, 1 + bob, steel_hi)
 
     c.add_outline(outline)
     return c
 
 
 def make_player_kaelen(frame_idx: int, is_run: bool) -> PixelCanvas:
-    """1b. Kaelen — Storm Ascetic (Monk Twist) — 32x32 px"""
+    """Kaelen — Storm Ascetic: an unhooded martial artist with a cyan topknot."""
     c = PixelCanvas(32, 32)
-    outline = (10, 14, 22, 255)
-    tunic_dark = (26, 48, 66, 255)
-    tunic_mid = (42, 82, 108, 255)
-    sash_gold = (234, 179, 8, 255)
-    sash_hi = (253, 224, 71, 255)
-    arc_cyan = (56, 242, 255, 255)
-    wrap_boot = (34, 42, 56, 255)
+    outline = (10, 17, 27, 255)
+    tunic_shadow = (19, 43, 59, 255)
+    tunic_dark = (29, 64, 82, 255)
+    tunic_mid = (48, 100, 119, 255)
+    skin = (186, 128, 88, 255)
+    skin_hi = (229, 175, 121, 255)
+    hair = (24, 29, 43, 255)
+    sash_gold = (221, 153, 28, 255)
+    sash_hi = (255, 221, 104, 255)
+    arc_cyan = (54, 235, 255, 255)
+    wrap_boot = (32, 42, 55, 255)
 
     bob = (1 if frame_idx == 1 else 0) if not is_run else (-1 if frame_idx in (1, 3) else 0)
 
-    # Agile wide martial stance
     if not is_run:
-        c.rect(10, 25, 3, 5, wrap_boot)
-        c.rect(19, 25, 3, 5, wrap_boot)
+        c.rect(10, 25, 4, 5, wrap_boot)
+        c.rect(18, 25, 4, 5, wrap_boot)
     else:
         offsets = [(-3, 3), (-1, 1), (3, -3), (1, -1)]
         lx, rx = offsets[frame_idx % 4]
-        c.rect(11 + lx, 24, 3, 5, wrap_boot)
-        c.rect(18 + rx, 24, 3, 5, wrap_boot)
+        c.rect(10 + lx, 24, 4, 6, wrap_boot)
+        c.rect(18 + rx, 24, 4, 6, wrap_boot)
 
-    # Trim martial gi / tunic
-    for y in range(14 + bob, 25 + bob):
-        t = (y - (14 + bob)) / 11.0
+    # Split martial tunic, kept light and narrow for his fast movement.
+    for y in range(15 + bob, 25 + bob):
+        t = (y - (15 + bob)) / 10.0
         half_w = int(4 + t * 2.5)
-        c.rect(16 - half_w, y, half_w * 2, 1, tunic_dark)
+        c.rect(16 - half_w, y, half_w * 2, 1, tunic_shadow)
         c.rect(16 - half_w + 1, y, max(1, half_w - 1), 1, tunic_mid)
+    c.rect(10, 15 + bob, 12, 5, tunic_dark)
+    c.rect(12, 16 + bob, 8, 5, tunic_mid)
 
-    # Golden prayer sash & flowing belt tail
-    c.rect(11, 19 + bob, 10, 2, sash_gold)
-    c.line(12, 14 + bob, 19, 19 + bob, sash_hi, 1)
-    tail_swing = (frame_idx % 3) - 1 if is_run else (frame_idx % 2)
-    c.line(11, 20 + bob, 7 - abs(tail_swing), 24 + bob + tail_swing, sash_gold, 2)
+    # Exposed forearms and storm-charged wrist wraps.
+    c.rect(7, 16 + bob, 4, 4, skin)
+    c.rect(21, 16 + bob, 4, 4, skin)
+    c.rect(7, 18 + bob, 4, 2, arc_cyan)
+    c.rect(21, 18 + bob, 4, 2, arc_cyan)
+    c.set(8, 18 + bob, sash_hi)
+    c.set(23, 18 + bob, sash_hi)
 
-    # Charged storm gauntlets
-    c.rect(9, 16 + bob, 2, 3, arc_cyan)
-    c.rect(21, 16 + bob, 2, 3, arc_cyan)
+    # Cross-body sash, tied at the hip, with a cloth tail animated by the run.
+    c.line(11, 15 + bob, 20, 20 + bob, sash_gold, 2)
+    c.rect(11, 20 + bob, 10, 2, sash_gold)
+    c.rect(14, 20 + bob, 4, 2, sash_hi)
+    tail_swing = ((frame_idx % 3) - 1) if is_run else 0
+    c.line(11, 21 + bob, 6 - abs(tail_swing), 25 + bob + tail_swing, sash_gold, 2)
 
-    # Hooded ascetic cowl & glowing electric eyes
-    c.rect(11, 8 + bob, 10, 6, tunic_dark)
-    c.rect(12, 7 + bob, 8, 2, tunic_mid)
-    c.rect(13, 6 + bob, 6, 1, arc_cyan)
-    c.rect(12, 10 + bob, 8, 3, (14, 18, 28, 255))
-    c.rect(14, 11 + bob, 2, 1, arc_cyan)
-    c.rect(18, 11 + bob, 2, 1, arc_cyan)
+    # Warm face, cyan brow wrap and tied topknot clearly separate him from Vesper.
+    c.rect(12, 8 + bob, 8, 6, skin)
+    c.rect(12, 8 + bob, 8, 2, hair)
+    c.rect(12, 9 + bob, 8, 1, arc_cyan)
+    c.rect(13, 11 + bob, 2, 1, hair)
+    c.rect(18, 11 + bob, 2, 1, hair)
+    c.rect(15, 4 + bob, 4, 4, hair)
+    c.rect(16, 3 + bob, 3, 2, arc_cyan)
+    c.rect(17, 1 + bob, 2, 2, hair)
+    c.set(17, 2 + bob, sash_hi)
+
+    # Faint wind cuts trail the quick dash animation.
+    if is_run and frame_idx in (0, 2):
+        c.line(4, 13 + bob, 7, 15 + bob, arc_cyan, 1)
+        c.line(3, 17 + bob, 6, 18 + bob, arc_cyan, 1)
 
     c.add_outline(outline)
     return c
 
 
 def make_player_thane(frame_idx: int, is_run: bool) -> PixelCanvas:
-    """1c. Thane — Ashen Juggernaut (Warrior Twist) — 32x32 px"""
+    """Thane — Ashen Juggernaut: a broad, horned furnace knight."""
     c = PixelCanvas(32, 32)
-    outline = (12, 10, 14, 255)
-    plate_dark = (48, 44, 52, 255)
-    plate_mid = (84, 78, 92, 255)
-    plate_rim = (148, 138, 158, 255)
-    ember = (255, 115, 36, 255)
+    outline = (18, 12, 15, 255)
+    armor_shadow = (33, 30, 38, 255)
+    plate_dark = (54, 50, 60, 255)
+    plate_mid = (88, 82, 96, 255)
+    plate_rim = (158, 148, 164, 255)
+    ash = (111, 84, 76, 255)
+    ember = (255, 99, 33, 255)
     ember_hot = (255, 215, 110, 255)
-    cape = (96, 28, 32, 255)
+    cape = (82, 25, 31, 255)
 
     stomp = (1 if frame_idx == 1 else 0) if not is_run else (1 if frame_idx in (1, 3) else 0)
 
-    # Heavy armored greaves
     if not is_run:
-        c.rect(10, 24, 5, 6, plate_dark)
-        c.rect(17, 24, 5, 6, plate_dark)
+        c.rect(9, 24, 6, 6, armor_shadow)
+        c.rect(17, 24, 6, 6, armor_shadow)
+        c.rect(10, 27, 4, 2, plate_rim)
+        c.rect(18, 27, 4, 2, plate_rim)
     else:
         ly = 23 if frame_idx in (0, 1) else 25
         ry = 25 if frame_idx in (0, 1) else 23
-        c.rect(10, ly, 5, 6, plate_dark)
-        c.rect(17, ry, 5, 6, plate_dark)
+        c.rect(9, ly, 6, 6, armor_shadow)
+        c.rect(17, ry, 6, 6, armor_shadow)
 
-    # Tattered crimson-ash cape behind
-    c.rect(8, 14 + stomp, 16, 11, cape)
+    # Torn mantle and wide torso sell the heavyweight silhouette.
+    c.rect(7, 13 + stomp, 18, 12, cape)
+    c.set(8, 24 + stomp, ember)
+    c.set(23, 23 + stomp, ember)
+    c.rect(9, 13 + stomp, 14, 12, armor_shadow)
+    c.rect(11, 14 + stomp, 10, 9, plate_dark)
+    c.rect(12, 15 + stomp, 8, 7, plate_mid)
+    c.rect(13, 15 + stomp, 2, 7, plate_rim)
+    c.rect(17, 16 + stomp, 3, 6, armor_shadow)
 
-    # Broad iron cuirass
-    c.rect(9, 13 + stomp, 14, 11, plate_dark)
-    c.rect(11, 14 + stomp, 10, 8, plate_mid)
-    # Furnace chest slit
-    c.rect(14, 16 + stomp, 4, 3, ember)
-    c.rect(15, 17 + stomp, 2, 1, ember_hot)
+    # Furnace core and branching molten cracks.
+    c.rect(15, 16 + stomp, 4, 5, ember)
+    c.rect(16, 17 + stomp, 2, 3, ember_hot)
+    c.line(15, 18 + stomp, 12, 21 + stomp, ember, 1)
+    c.line(18, 20 + stomp, 20, 22 + stomp, ember, 1)
 
-    # Massive spiked shoulder pauldrons
-    c.rect(6, 12 + stomp, 5, 5, plate_mid)
-    c.rect(6, 12 + stomp, 5, 1, plate_rim)
-    c.line(7, 12 + stomp, 5, 9 + stomp, plate_rim, 1)
-    c.rect(21, 12 + stomp, 5, 5, plate_mid)
-    c.rect(21, 12 + stomp, 5, 1, plate_rim)
-    c.line(24, 12 + stomp, 26, 9 + stomp, plate_rim, 1)
+    # Layered iron pauldrons, rivets and outward-facing spikes.
+    c.rect(5, 11 + stomp, 7, 6, plate_dark)
+    c.rect(6, 11 + stomp, 5, 4, plate_mid)
+    c.rect(6, 11 + stomp, 5, 1, plate_rim)
+    c.line(7, 12 + stomp, 4, 8 + stomp, plate_rim, 2)
+    c.set(8, 15 + stomp, ember)
+    c.rect(20, 11 + stomp, 7, 6, plate_dark)
+    c.rect(21, 11 + stomp, 5, 4, plate_mid)
+    c.rect(21, 11 + stomp, 5, 1, plate_rim)
+    c.line(24, 12 + stomp, 27, 8 + stomp, plate_rim, 2)
+    c.set(23, 15 + stomp, ember)
 
-    # Great iron helm & horns
-    c.rect(11, 6 + stomp, 10, 7, plate_mid)
+    # Right gauntlet sits beside the grip point, behind the greatsword.
+    c.rect(22, 16 + stomp, 5, 5, armor_shadow)
+    c.rect(23, 17 + stomp, 4, 3, plate_mid)
+    c.rect(24, 18 + stomp, 3, 2, plate_rim)
+    c.set(25, 18 + stomp, ember_hot)
+
+    # Heavy helm, twin broken horns, and a glowing slit visor.
+    c.rect(10, 5 + stomp, 12, 9, plate_dark)
     c.rect(12, 5 + stomp, 8, 2, plate_rim)
-    c.line(11, 7 + stomp, 8, 3 + stomp, plate_rim, 2)
-    c.line(20, 7 + stomp, 23, 3 + stomp, plate_rim, 2)
-    # Glowing ember visor
+    c.rect(12, 7 + stomp, 8, 5, plate_mid)
+    c.line(11, 7 + stomp, 7, 3 + stomp, plate_rim, 2)
+    c.line(20, 7 + stomp, 24, 3 + stomp, plate_rim, 2)
     c.rect(13, 9 + stomp, 6, 2, ember)
     c.rect(14, 9 + stomp, 4, 1, ember_hot)
+    c.set(11, 12 + stomp, ash)
+    c.set(20, 12 + stomp, ash)
 
     c.add_outline(outline)
     return c
 
 
 def make_player_mirella(frame_idx: int, is_run: bool) -> PixelCanvas:
-    """1d. Mirella — Hex Matriarch (Witch/Sorceress Twist) — 32x32 px"""
+    """Mirella — Hex Matriarch: a crowned witch with a raised lantern-scepter arm."""
     c = PixelCanvas(32, 32)
-    outline = (14, 10, 22, 255)
-    robe_dark = (44, 24, 68, 255)
-    robe_mid = (78, 42, 118, 255)
-    trim_violet = (192, 116, 255, 255)
-    soul_pink = (244, 114, 208, 255)
+    outline = (18, 10, 27, 255)
+    robe_shadow = (29, 17, 49, 255)
+    robe_dark = (49, 28, 75, 255)
+    robe_mid = (91, 48, 128, 255)
+    trim_violet = (193, 122, 255, 255)
+    soul_pink = (248, 117, 213, 255)
+    moonlight = (224, 197, 255, 255)
+    skin = (177, 133, 173, 255)
 
     hover = (1 if frame_idx == 1 else 0) if not is_run else (-1 if frame_idx in (1, 3) else 0)
-
-    # Flowing ritual gown hem (gliding slightly above ground)
     sway = ((frame_idx % 3) - 1) if is_run else 0
+
+    # Floating gown with a split luminous front panel.
     for y in range(13 + hover, 28 + hover):
         t = (y - (13 + hover)) / 15.0
         half_w = int(3.5 + t * 5.5)
         cx = 16 + int(sway * t)
-        c.rect(cx - half_w, y, half_w * 2, 1, robe_dark)
+        c.rect(cx - half_w, y, half_w * 2, 1, robe_shadow)
         c.set(cx - half_w, y, trim_violet)
         c.set(cx + half_w - 1, y, trim_violet)
-        if t > 0.25:
+        if t > 0.2:
             c.rect(cx - half_w + 2, y, max(1, (half_w - 2) * 2), 1, robe_mid)
+    c.rect(14 + sway, 17 + hover, 4, 8, robe_dark)
+    c.line(16 + sway, 18 + hover, 16 + sway, 24 + hover, moonlight, 1)
+    c.set(15 + sway, 24 + hover, soul_pink)
+    c.set(17 + sway, 24 + hover, soul_pink)
 
-    # Occult collar & amethyst brooch
+    # Long side locks and a dark bodice with an amethyst seal.
+    c.rect(9, 9 + hover, 4, 10, robe_dark)
+    c.rect(19, 9 + hover, 4, 10, robe_dark)
+    c.rect(12, 12 + hover, 8, 8, robe_dark)
     c.rect(11, 13 + hover, 10, 2, trim_violet)
-    c.rect(15, 15 + hover, 2, 2, soul_pink)
+    c.rect(15, 15 + hover, 2, 3, soul_pink)
+    c.set(15, 15 + hover, moonlight)
 
-    # Shadowed face & glowing violet eyes
-    c.rect(12, 9 + hover, 8, 4, (16, 12, 26, 255))
-    c.rect(14, 10 + hover, 2, 2, soul_pink)
-    c.rect(18, 10 + hover, 2, 2, soul_pink)
+    # Raised sleeve and pale hand visibly meet the lantern-scepter grip.
+    c.line(18, 15 + hover, 22, 17 + hover, robe_dark, 3)
+    c.rect(21, 16 + hover, 4, 3, trim_violet)
+    c.rect(23, 17 + hover, 3, 3, skin)
+    c.set(24, 18 + hover, moonlight)
 
-    # Crooked ritual witch hat / crown
-    c.rect(8, 8 + hover, 16, 2, robe_dark)
-    c.rect(9, 8 + hover, 14, 1, trim_violet)
-    c.rect(11, 6 + hover, 10, 2, robe_mid)
-    c.rect(12, 4 + hover, 7, 2, robe_dark)
-    c.line(15, 4 + hover, 19, 1 + hover, trim_violet, 2)
+    # Pale face, sharp eyes and an asymmetric crescent crown.
+    c.rect(12, 8 + hover, 8, 5, skin)
+    c.rect(12, 8 + hover, 8, 2, robe_shadow)
+    c.rect(13, 10 + hover, 2, 1, soul_pink)
+    c.rect(18, 10 + hover, 2, 1, soul_pink)
+    c.rect(7, 7 + hover, 18, 2, robe_shadow)
+    c.rect(9, 7 + hover, 14, 1, trim_violet)
+    c.rect(10, 5 + hover, 11, 2, robe_mid)
+    c.rect(12, 3 + hover, 8, 2, robe_shadow)
+    c.line(15, 4 + hover, 20, 1 + hover, moonlight, 2)
+    c.set(9, 8 + hover, soul_pink)
 
     c.add_outline(outline)
     return c
+
+
+def scale_nearest(source: PixelCanvas, scale: int) -> PixelCanvas:
+    """Scale pixel art without blurring so portraits stay crisp in the class menu."""
+    if scale < 1:
+        raise ValueError("scale must be a positive integer")
+    scaled = PixelCanvas(source.width * scale, source.height * scale)
+    for y in range(source.height):
+        for x in range(source.width):
+            color = source.get(x, y)
+            if color[3] == 0:
+                continue
+            for dy in range(scale):
+                for dx in range(scale):
+                    scaled.set(x * scale + dx, y * scale + dy, color)
+    return scaled
 
 
 def make_weapons_and_flash() -> Dict[str, PixelCanvas]:
@@ -1067,8 +1159,10 @@ def generate_sfx_pack(sfx_dir: Path) -> List[str]:
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
     atlas_dir = root / "public" / "atlases"
+    portrait_dir = root / "public" / "portraits"
     sfx_dir = root / "public" / "sfx"
     atlas_dir.mkdir(parents=True, exist_ok=True)
+    portrait_dir.mkdir(parents=True, exist_ok=True)
     sfx_dir.mkdir(parents=True, exist_ok=True)
 
     sprites: Dict[str, PixelCanvas] = {}
@@ -1085,6 +1179,7 @@ def main() -> None:
             sprites[f"player_{cls_id}_idle_{i}"] = maker(i, is_run=False)
         for i in range(4):
             sprites[f"player_{cls_id}_run_{i}"] = maker(i, is_run=True)
+        write_png(portrait_dir / f"{cls_id}.png", scale_nearest(maker(0, is_run=False), 4))
 
     # Default aliases
     for i in range(2):

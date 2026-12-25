@@ -105,7 +105,7 @@ export class ModifierRegistry {
     // Weight synergies and signature weapon nodes slightly higher
     const weighted: ModifierNode[] = [];
     for (const node of pool) {
-      const copies = node.tier === 'synergy' ? 3 : node.classId ? 2 : 1;
+      const copies = node.tier === 'synergy' ? 2 : node.classId ? 2 : 1;
       for (let i = 0; i < copies; i++) weighted.push(node);
     }
 
@@ -120,6 +120,17 @@ export class ModifierRegistry {
         pickedIds.add(candidate.id);
         picked.push(candidate);
       }
+    }
+
+    const availableSynergies = pool.filter((node) => node.tier === 'synergy');
+    if (
+      count > 0 &&
+      availableSynergies.length > 0 &&
+      !picked.some((node) => node.tier === 'synergy')
+    ) {
+      const synergy = availableSynergies[Math.floor(Math.random() * availableSynergies.length)];
+      if (picked.length > 0) picked[picked.length - 1] = synergy;
+      else picked.push(synergy);
     }
 
     return picked;
@@ -148,6 +159,8 @@ export class ModifierRegistry {
       projectileRadius: b.projectileRadius,
       knockback: b.knockback,
       skillCooldownMult: 1.0,
+      bonusVsFreezeMult: 1.0,
+      freezeDurationMult: 1.0,
     };
 
     for (const id of this.acquiredIds) {
@@ -174,6 +187,8 @@ export class ModifierRegistry {
       if (s.knockbackMult !== undefined) stats.knockback *= s.knockbackMult;
       if (s.pickupRadiusMult !== undefined) stats.pickupRadius *= s.pickupRadiusMult;
       if (s.skillCooldownMult !== undefined) stats.skillCooldownMult *= s.skillCooldownMult;
+      if (s.bonusVsFreezeMult !== undefined) stats.bonusVsFreezeMult *= s.bonusVsFreezeMult;
+      if (s.freezeDurationMult !== undefined) stats.freezeDurationMult *= s.freezeDurationMult;
     }
 
     return stats;

@@ -10,6 +10,7 @@ import {
   SoundCue,
   StatusFlag,
 } from './types';
+import { getWeaponMuzzlePoint } from './weaponPresentation';
 
 export const CLASSES: ClassDefinition[] = classesRaw as ClassDefinition[];
 
@@ -83,6 +84,9 @@ export class GameEngine {
   public skillCooldownRemaining = 0;
   public gemMagnetAllTimer = 0;
   private homingOrbRange = 0;
+  private superconductProcActive = false;
+  private frostShatterProcActive = false;
+  private staticChargeShot = -1;
 
   // Progression & Run state
   public phase: 'menu' | 'playing' | 'levelup' | 'gameover' = 'menu';
@@ -113,6 +117,7 @@ export class GameEngine {
   public readonly enemyBurnTimer = new Float32Array(MAX_ENEMIES);
   public readonly enemyBurnDps = new Float32Array(MAX_ENEMIES);
   public readonly enemyShockTimer = new Float32Array(MAX_ENEMIES);
+  public readonly enemyFreezeTimer = new Float32Array(MAX_ENEMIES);
   public readonly enemyAnimPhase = new Float32Array(MAX_ENEMIES);
   public readonly enemyType = new Uint8Array(MAX_ENEMIES);
 
@@ -226,6 +231,7 @@ export class GameEngine {
     this.meleeSwingTimer = 0;
     this.meleeSwingDir = 1;
     this.shotCounter = 0;
+    this.staticChargeShot = -1;
     this.stationaryTimer = 0;
     this.isStationary = false;
     this.freshClipTimer = 0;
@@ -288,9 +294,16 @@ export class GameEngine {
       // Shrapnel Volley: 7-bolt explosive fan
       const count = 7;
       const spread = (68 * Math.PI) / 180;
-      const dmg = this.stats.baseDamage * 1.45;
-      const mx = this.playerX + Math.cos(aim) * 0.75;
-      const my = this.playerY + Math.sin(aim) * 0.75;
+      const dmg = this.stats.baseDamage * 1.0;
+      const muzzle = getWeaponMuzzlePoint(
+        this.playerX,
+        this.playerY,
+        this.playerFacing,
+        aim,
+        this.activeClass.id
+      );
+      const mx = muzzle.x;
+      const my = muzzle.y;
       for (let i = 0; i < count; i++) {
         const a = aim + (i / (count - 1) - 0.5) * spread;
         this.spawnBullet(
@@ -334,7 +347,7 @@ export class GameEngine {
         sy,
         aim,
         6.0,
-        this.stats.baseDamage * 1.5,
+        this.stats.baseDamage * 1.35,
         0.22,
         99,
         false,
@@ -347,7 +360,7 @@ export class GameEngine {
       this.spawnVfx(VfxType.SHOCKWAVE, this.playerX, this.playerY, 0, 3.0, 0.3, 0.3, 0.95, 1.0);
       const nearest = this.findNearestEnemy(this.playerX, this.playerY, 6.5, -1);
       if (nearest !== -1) {
-        this.triggerLightningChain(nearest, this.stats.baseDamage * 1.1, 2);
+        this.triggerLightningChain(nearest, this.stats.baseDamage * 0.85, 2);
       }
     } else if (cls === 'thane') {
       // Seismic Rend: Heavy ground slam + 3 forward molten fissures
@@ -361,7 +374,7 @@ export class GameEngine {
       this.spawnVfx(VfxType.SHOCKWAVE, slamX, slamY, 0, 4.4, 0.38, 1.0, 0.48, 0.14);
       this.spawnVfx(VfxType.SLASH, slamX, slamY, aim, 2.8, 0.24, 1.0, 0.55, 0.18);
 
-      const dmg = this.stats.baseDamage * 1.85;
+      const dmg = this.stats.baseDamage * 1.3;
       for (let step = 1; step <= 3; step++) {
         const fx = this.playerX + Math.cos(aim) * (step * 1.85);
         const fy = this.playerY + Math.sin(aim) * (step * 1.85);
@@ -385,20 +398,24 @@ export class GameEngine {
       // Abyssal Nova: Soul-fire ring + ignite + pull all XP gems
       const radius = 5.4;
       const r2 = radius * radius;
-      const dmg = this.stats.baseDamage * 1.65;
+      const dmg = this.stats.baseDamage * 1.35;
       this.gemMagnetAllTimer = 2.0;
       this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.4);
       this.spawnVfx(VfxType.SHOCKWAVE, this.playerX, this.playerY, 0, radius * 1.15, 0.42, 0.78, 0.36, 1.0);
 
-      for (let i = 0; i < this.enemyCount; i++) {
+      let i = 0;
+      while (i < this.enemyCount) {
         const dx = this.enemyX[i] - this.playerX;
         const dy = this.enemyY[i] - this.playerY;
         const d2 = dx * dx + dy * dy;
         if (d2 <= r2) {
           const d = Math.sqrt(d2) || 0.001;
-          this.applyStatus(i, StatusFlag.BURN, 3.5, 18);
+          const countBefore = this.enemyCount;
+          this.applyStatus(i, StatusFlag.BURN, 3.0, 16);
           this.damageEnemy(i, dmg, (dx / d) * 5.5, (dy / d) * 5.5);
+          if (this.enemyCount < countBefore) continue;
         }
+        i++;
       }
     }
 
@@ -626,7 +643,7 @@ export class GameEngine {
 
     if (isMelee) {
       // Melee Crescent Cleave (Kaelen & Thane)
-      this.meleeSwingTimer = 0.17;
+      this.meleeSwingTimer = cls === 'thane' ? 0.24 : 0.2;
       this.meleeSwingDir *= -1;
       this.cameraTrauma = Math.min(1, this.cameraTrauma + (cls === 'thane' ? 0.14 : 0.08));
       this.onSound?.('slash');
@@ -706,9 +723,15 @@ export class GameEngine {
       });
     } else {
       // Ranged Projectile Fire (Vesper & Mirella)
-      const muzzleDist = 0.75;
-      const mx = this.playerX + Math.cos(this.playerAimAngle) * muzzleDist;
-      const my = this.playerY + Math.sin(this.playerAimAngle) * muzzleDist;
+      const muzzle = getWeaponMuzzlePoint(
+        this.playerX,
+        this.playerY,
+        this.playerFacing,
+        this.playerAimAngle,
+        this.activeClass.id
+      );
+      const mx = muzzle.x;
+      const my = muzzle.y;
 
       for (let i = 0; i < count; i++) {
         const t = count === 1 ? 0 : i / (count - 1) - 0.5;
@@ -859,6 +882,7 @@ export class GameEngine {
     this.enemyBurnTimer[idx] = 0;
     this.enemyBurnDps[idx] = 0;
     this.enemyShockTimer[idx] = 0;
+    this.enemyFreezeTimer[idx] = 0;
     this.enemyAnimPhase[idx] = Math.random() * 10;
     this.enemyType[idx] = type;
 
@@ -919,6 +943,13 @@ export class GameEngine {
         this.enemyShockTimer[i] -= dt;
         if (this.enemyShockTimer[i] <= 0) {
           this.enemyStatus[i] &= ~StatusFlag.SHOCK;
+        }
+      }
+      if (this.enemyFreezeTimer[i] > 0) {
+        this.enemyFreezeTimer[i] -= dt;
+        if (this.enemyFreezeTimer[i] <= 0) {
+          this.enemyFreezeTimer[i] = 0;
+          this.enemyStatus[i] &= ~StatusFlag.FREEZE;
         }
       }
 
@@ -1071,6 +1102,9 @@ export class GameEngine {
                 if ((this.enemyStatus[e] & StatusFlag.BURN) !== 0) {
                   dmg *= this.stats.bonusVsBurnMult;
                 }
+                if ((this.enemyStatus[e] & StatusFlag.FREEZE) !== 0) {
+                  dmg *= this.stats.bonusVsFreezeMult;
+                }
 
                 const kb = this.stats.knockback;
                 const isChild = this.bulletIsChild[b] === 1;
@@ -1161,19 +1195,26 @@ export class GameEngine {
       this.enemyBurnDps[idx] = Math.max(this.enemyBurnDps[idx], dps);
     } else if (flag === StatusFlag.SHOCK) {
       this.enemyShockTimer[idx] = Math.max(this.enemyShockTimer[idx], duration);
+    } else if (flag === StatusFlag.FREEZE) {
+      this.enemyFreezeTimer[idx] = Math.max(
+        this.enemyFreezeTimer[idx],
+        duration * this.stats.freezeDurationMult
+      );
     }
 
-    // Check Burn + Shock Cross-Synergy Combo
-    const nowFlags = this.enemyStatus[idx];
-    if (
-      (nowFlags & StatusFlag.BURN) !== 0 &&
-      (nowFlags & StatusFlag.SHOCK) !== 0 &&
-      prevFlags !== nowFlags
-    ) {
+    const addedStatus = this.enemyStatus[idx] & ~prevFlags;
+    if ((addedStatus & StatusFlag.FREEZE) !== 0) {
+      this.spawnVfx(VfxType.SHOCKWAVE, this.enemyX[idx], this.enemyY[idx], 0, 0.9, 0.2, 0.42, 0.95, 0.9);
+    }
+
+    const comboFlags = this.enemyStatus[idx] & (StatusFlag.BURN | StatusFlag.SHOCK | StatusFlag.FREEZE);
+    if (addedStatus !== 0 && (comboFlags & (comboFlags - 1)) !== 0) {
       this.eventBus.emit('OnStatusCombo', {
         x: this.enemyX[idx],
         y: this.enemyY[idx],
         enemyIdx: idx,
+        elementFlags: comboFlags,
+        statusFlag: addedStatus,
       });
     }
   }
@@ -1209,13 +1250,8 @@ export class GameEngine {
       this.onSound?.('explosion');
     }
 
-    this.eventBus.emit('OnKill', {
-      x: ex,
-      y: ey,
-      elementFlags: statusAtDeath,
-    });
+    // Swap-remove before dispatching kill hooks so chained AoE kills cannot corrupt this removal.
 
-    // Swap-remove enemy
     const last = this.enemyCount - 1;
     if (idx !== last) {
       this.enemyX[idx] = this.enemyX[last];
@@ -1231,10 +1267,16 @@ export class GameEngine {
       this.enemyBurnTimer[idx] = this.enemyBurnTimer[last];
       this.enemyBurnDps[idx] = this.enemyBurnDps[last];
       this.enemyShockTimer[idx] = this.enemyShockTimer[last];
+      this.enemyFreezeTimer[idx] = this.enemyFreezeTimer[last];
       this.enemyAnimPhase[idx] = this.enemyAnimPhase[last];
       this.enemyType[idx] = this.enemyType[last];
     }
     this.enemyCount--;
+    this.eventBus.emit('OnKill', {
+      x: ex,
+      y: ey,
+      elementFlags: statusAtDeath,
+    });
   }
 
   private removeBullet(idx: number): void {
@@ -1415,10 +1457,12 @@ export class GameEngine {
     this.eventBus.registerAction('NTH_SHOT_LIGHTNING', (p) => {
       if (p.isChildProjectile || p.enemyIdx === undefined) return;
       const nth = Number(p.params.nth ?? 4);
-      if (!p.shotNumber || p.shotNumber % nth !== 0) return;
+      const shotNumber = Number(p.shotNumber ?? 0);
+      if (!shotNumber || shotNumber % nth !== 0 || shotNumber === this.staticChargeShot) return;
+      this.staticChargeShot = shotNumber;
       this.triggerLightningChain(
         p.enemyIdx,
-        Number(p.params.damage ?? 26),
+        this.stats.baseDamage * Number(p.params.damageRatio ?? 0.8),
         Number(p.params.jumps ?? 0)
       );
     });
@@ -1428,15 +1472,19 @@ export class GameEngine {
       if (p.enemyIdx === undefined) return;
       const chance = Number(p.params.chance ?? 0.25);
       if (Math.random() < chance) {
-        this.triggerLightningChain(p.enemyIdx, Number(p.params.damage ?? 32), 0);
+        this.triggerLightningChain(
+          p.enemyIdx,
+          this.stats.baseDamage * Number(p.params.damageRatio ?? 0.8),
+          0
+        );
       }
     });
 
     // Lightning: Energized Recovery
     this.eventBus.registerAction('RELOAD_LIGHTNING_SURGE', (p) => {
-      this.speedBuffTimer = Number(p.params.speedBuffDuration ?? 2.2);
-      const targets = Number(p.params.targets ?? 4);
-      const dmg = Number(p.params.damage ?? 30);
+      this.speedBuffTimer = Number(p.params.speedBuffDuration ?? 1.8);
+      const targets = Number(p.params.targets ?? 3);
+      const dmg = this.stats.baseDamage * Number(p.params.damageRatio ?? 0.75);
       const hitSet = new Set<number>();
       for (let t = 0; t < targets; t++) {
         let best = -1;
@@ -1459,13 +1507,82 @@ export class GameEngine {
 
     // Fire: Ignition
     this.eventBus.registerAction('APPLY_BURN', (p) => {
-      if (p.enemyIdx === undefined) return;
+      if (p.enemyIdx === undefined || p.enemyIdx >= this.enemyCount || this.enemyHp[p.enemyIdx] <= 0) return;
+      if (
+        p.x !== undefined &&
+        p.y !== undefined &&
+        Math.hypot(this.enemyX[p.enemyIdx] - p.x, this.enemyY[p.enemyIdx] - p.y) > this.enemyRadius[p.enemyIdx] + 0.1
+      ) return;
       this.applyStatus(
         p.enemyIdx,
         StatusFlag.BURN,
         Number(p.params.duration ?? 3.0),
         Number(p.params.dps ?? 14)
       );
+    });
+
+    // Frost: Frostbite
+    this.eventBus.registerAction('CHANCE_FREEZE', (p) => {
+      if (p.enemyIdx === undefined || p.isChildProjectile || p.enemyIdx >= this.enemyCount) return;
+      if (this.enemyHp[p.enemyIdx] <= 0) return;
+      if (
+        p.x !== undefined &&
+        p.y !== undefined &&
+        Math.hypot(this.enemyX[p.enemyIdx] - p.x, this.enemyY[p.enemyIdx] - p.y) > this.enemyRadius[p.enemyIdx] + 0.1
+      ) return;
+      if (Math.random() < Number(p.params.chance ?? 0.28)) {
+        this.applyStatus(
+          p.enemyIdx,
+          StatusFlag.FREEZE,
+          Number(p.params.duration ?? 1.1)
+        );
+      }
+    });
+
+    // Frost: Rime Burst
+    this.eventBus.registerAction('RIME_BURST', (p) => {
+      const radius = Number(p.params.radius ?? 3.0);
+      const radiusSq = radius * radius;
+      const duration = Number(p.params.duration ?? 1.0);
+      this.spawnVfx(VfxType.SHOCKWAVE, this.playerX, this.playerY, 0, radius, 0.32, 0.48, 0.96, 0.85);
+      let i = 0;
+      while (i < this.enemyCount) {
+        const dx = this.enemyX[i] - this.playerX;
+        const dy = this.enemyY[i] - this.playerY;
+        if (dx * dx + dy * dy <= radiusSq) {
+          const countBefore = this.enemyCount;
+          this.applyStatus(i, StatusFlag.FREEZE, duration);
+          if (this.enemyCount < countBefore) continue;
+        }
+        i++;
+      }
+    });
+
+    // Frost: Glacial Rupture
+    this.eventBus.registerAction('SHATTER_FROZEN_KILL', (p) => {
+      if (this.frostShatterProcActive) return;
+      if (((p.elementFlags ?? 0) & StatusFlag.FREEZE) === 0 || p.x === undefined || p.y === undefined) return;
+      const radius = Number(p.params.radius ?? 2.7);
+      const radiusSq = radius * radius;
+      const damage = this.stats.baseDamage * Number(p.params.damageRatio ?? 1.15);
+      this.spawnVfx(VfxType.SHOCKWAVE, p.x, p.y, 0, radius * 1.15, 0.3, 0.42, 0.96, 0.9);
+      this.frostShatterProcActive = true;
+      try {
+        let i = 0;
+        while (i < this.enemyCount) {
+          const dx = this.enemyX[i] - p.x;
+          const dy = this.enemyY[i] - p.y;
+          if (dx * dx + dy * dy <= radiusSq) {
+            const distance = Math.hypot(dx, dy) || 1;
+            const countBefore = this.enemyCount;
+            this.damageEnemy(i, damage, (dx / distance) * 2.5, (dy / distance) * 2.5);
+            if (this.enemyCount < countBefore) continue;
+          }
+          i++;
+        }
+      } finally {
+        this.frostShatterProcActive = false;
+      }
     });
 
     // Fire: Wildfire
@@ -1477,12 +1594,16 @@ export class GameEngine {
       const dps = Number(p.params.dps ?? 16);
       const dur = Number(p.params.duration ?? 3.0);
       this.spawnVfx(VfxType.SHOCKWAVE, p.x, p.y, 0, r * 0.9, 0.28, 1.0, 0.45, 0.12);
-      for (let i = 0; i < this.enemyCount; i++) {
+      let i = 0;
+      while (i < this.enemyCount) {
         const dx = this.enemyX[i] - p.x;
         const dy = this.enemyY[i] - p.y;
         if (dx * dx + dy * dy <= r2) {
+          const countBefore = this.enemyCount;
           this.applyStatus(i, StatusFlag.BURN, dur, dps);
+          if (this.enemyCount < countBefore) continue;
         }
+        i++;
       }
     });
 
@@ -1503,9 +1624,9 @@ export class GameEngine {
 
     // Reload: Shockwave Burst
     this.eventBus.registerAction('RELOAD_SHOCKWAVE', (p) => {
-      const radius = Number(p.params.radius ?? 4.2);
-      const dmg = Number(p.params.damage ?? 45);
-      const kb = Number(p.params.knockback ?? 7.5);
+      const radius = Number(p.params.radius ?? 3.6);
+      const dmg = this.stats.baseDamage * Number(p.params.damageRatio ?? 0.8);
+      const kb = Number(p.params.knockback ?? 6.0);
       const r2 = radius * radius;
       this.spawnVfx(
         VfxType.SHOCKWAVE,
@@ -1521,35 +1642,98 @@ export class GameEngine {
       this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.35);
       this.onSound?.('explosion');
 
-      for (let i = 0; i < this.enemyCount; i++) {
+      let i = 0;
+      while (i < this.enemyCount) {
         const dx = this.enemyX[i] - this.playerX;
         const dy = this.enemyY[i] - this.playerY;
         const d2 = dx * dx + dy * dy;
         if (d2 <= r2) {
           const d = Math.sqrt(d2) || 0.001;
+          const countBefore = this.enemyCount;
           this.damageEnemy(i, dmg, (dx / d) * kb, (dy / d) * kb);
+          if (this.enemyCount < countBefore) continue;
         }
+        i++;
       }
     });
 
     // Cross-Synergy: OVERLOAD
     this.eventBus.registerAction('OVERLOAD_DETONATION', (p) => {
-      if (p.x === undefined || p.y === undefined) return;
-      const radius = Number(p.params.radius ?? 4.0);
-      const dmg = Number(p.params.damage ?? 95);
+      if (p.statusFlag === undefined || p.x === undefined || p.y === undefined) return;
+      if (p.statusFlag !== StatusFlag.BURN && p.statusFlag !== StatusFlag.SHOCK) return;
+      if (((p.elementFlags ?? 0) & (StatusFlag.BURN | StatusFlag.SHOCK)) !== (StatusFlag.BURN | StatusFlag.SHOCK)) return;
+      const radius = Number(p.params.radius ?? 3.4);
+      const dmg = this.stats.baseDamage * Number(p.params.damageRatio ?? 1.35);
       const r2 = radius * radius;
       this.spawnVfx(VfxType.SHOCKWAVE, p.x, p.y, 0, radius * 1.25, 0.38, 0.35, 0.92, 1.0);
       this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.45);
       this.onSound?.('explosion');
 
-      for (let i = 0; i < this.enemyCount; i++) {
+      let i = 0;
+      while (i < this.enemyCount) {
         const dx = this.enemyX[i] - p.x;
         const dy = this.enemyY[i] - p.y;
         const d2 = dx * dx + dy * dy;
         if (d2 <= r2) {
           const d = Math.sqrt(d2) || 1;
+          const countBefore = this.enemyCount;
           this.damageEnemy(i, dmg, (dx / d) * 4.0, (dy / d) * 4.0);
+          if (this.enemyCount < countBefore) continue;
         }
+        i++;
+      }
+    });
+
+    // Cross-Synergy: THERMAL SHATTER
+    this.eventBus.registerAction('THERMAL_SHATTER', (p) => {
+      if (p.statusFlag === undefined || p.x === undefined || p.y === undefined) return;
+      if (p.statusFlag !== StatusFlag.BURN && p.statusFlag !== StatusFlag.FREEZE) return;
+      if (((p.elementFlags ?? 0) & (StatusFlag.BURN | StatusFlag.FREEZE)) !== (StatusFlag.BURN | StatusFlag.FREEZE)) return;
+      const x = p.x;
+      const y = p.y;
+      const radius = Number(p.params.radius ?? 3.0);
+      const radiusSq = radius * radius;
+      const damage = this.stats.baseDamage * Number(p.params.damageRatio ?? 1.15);
+      this.spawnVfx(VfxType.SHOCKWAVE, x, y, 0, radius * 1.2, 0.34, 0.65, 0.98, 0.95);
+      this.cameraTrauma = Math.min(1, this.cameraTrauma + 0.12);
+      let i = 0;
+      while (i < this.enemyCount) {
+        const dx = this.enemyX[i] - x;
+        const dy = this.enemyY[i] - y;
+        if (dx * dx + dy * dy <= radiusSq) {
+          const distance = Math.hypot(dx, dy) || 1;
+          const countBefore = this.enemyCount;
+          this.damageEnemy(i, damage, (dx / distance) * 3.4, (dy / distance) * 3.4);
+          if (this.enemyCount < countBefore) continue;
+        }
+        i++;
+      }
+    });
+
+    // Cross-Synergy: SUPERCONDUCT
+    this.eventBus.registerAction('SUPERCONDUCT_CHAIN', (p) => {
+      if (this.superconductProcActive || p.statusFlag === undefined || p.x === undefined || p.y === undefined) return;
+      if (p.statusFlag !== StatusFlag.SHOCK && p.statusFlag !== StatusFlag.FREEZE) return;
+      if (((p.elementFlags ?? 0) & (StatusFlag.SHOCK | StatusFlag.FREEZE)) !== (StatusFlag.SHOCK | StatusFlag.FREEZE)) return;
+      const hitTargetStillPresent =
+        p.enemyIdx !== undefined &&
+        p.enemyIdx < this.enemyCount &&
+        this.enemyHp[p.enemyIdx] > 0 &&
+        Math.hypot(this.enemyX[p.enemyIdx] - p.x, this.enemyY[p.enemyIdx] - p.y) <=
+          this.enemyRadius[p.enemyIdx] + 0.1;
+      const target = hitTargetStillPresent
+        ? p.enemyIdx!
+        : this.findNearestEnemy(p.x, p.y, 2.2, -1);
+      if (target === -1) return;
+      this.superconductProcActive = true;
+      try {
+        this.triggerLightningChain(
+          target,
+          this.stats.baseDamage * Number(p.params.damageRatio ?? 0.75),
+          Number(p.params.extraJumps ?? 2)
+        );
+      } finally {
+        this.superconductProcActive = false;
       }
     });
 
@@ -1567,7 +1751,7 @@ export class GameEngine {
     this.eventBus.registerAction('HELLFIRE_POST_RELOAD_HIT', (p) => {
       if (this.freshClipTimer <= 0 || p.isChildProjectile) return;
       if (p.enemyIdx !== undefined) {
-        this.applyStatus(p.enemyIdx, StatusFlag.BURN, 3.0, 22);
+        this.applyStatus(p.enemyIdx, StatusFlag.BURN, 2.6, 14);
       }
       if (p.x !== undefined && p.y !== undefined && p.angle !== undefined) {
         const count = Number(p.params.splinterCount ?? 2);
@@ -1711,19 +1895,23 @@ export class GameEngine {
     // Thane: Cataclysmic Swing (Full Stamina Seismic Quake)
     this.eventBus.registerAction('FULL_STAMINA_QUAKE', (p) => {
       if (!p.wasFullAmmo || p.x === undefined || p.y === undefined) return;
-      const radius = Number(p.params.radius ?? 3.6);
-      const dmg = this.stats.baseDamage * Number(p.params.damageRatio ?? 1.1);
+      const radius = Number(p.params.radius ?? 3.2);
+      const dmg = this.stats.baseDamage * Number(p.params.damageRatio ?? 1.0);
       const r2 = radius * radius;
       this.spawnVfx(VfxType.SHOCKWAVE, p.x, p.y, 0, radius * 1.1, 0.32, 1.0, 0.45, 0.12);
       this.onSound?.('explosion');
-      for (let i = 0; i < this.enemyCount; i++) {
+      let i = 0;
+      while (i < this.enemyCount) {
         const dx = this.enemyX[i] - p.x;
         const dy = this.enemyY[i] - p.y;
         const d2 = dx * dx + dy * dy;
         if (d2 <= r2) {
           const d = Math.sqrt(d2) || 1;
+          const countBefore = this.enemyCount;
           this.damageEnemy(i, dmg, (dx / d) * 8.0, (dy / d) * 8.0);
+          if (this.enemyCount < countBefore) continue;
         }
+        i++;
       }
     });
 
@@ -1735,16 +1923,20 @@ export class GameEngine {
     // Mirella: Grave Detonation
     this.eventBus.registerAction('GRAVE_BLAST', (p) => {
       if (p.x === undefined || p.y === undefined) return;
-      const radius = Number(p.params.radius ?? 2.8);
-      const dmg = Number(p.params.damage ?? 34);
+      const radius = Number(p.params.radius ?? 2.5);
+      const dmg = this.stats.baseDamage * Number(p.params.damageRatio ?? 0.75);
       const r2 = radius * radius;
       this.spawnVfx(VfxType.SHOCKWAVE, p.x, p.y, 0, radius * 1.05, 0.28, 0.82, 0.38, 1.0);
-      for (let i = 0; i < this.enemyCount; i++) {
+      let i = 0;
+      while (i < this.enemyCount) {
         const dx = this.enemyX[i] - p.x;
         const dy = this.enemyY[i] - p.y;
         if (dx * dx + dy * dy <= r2) {
+          const countBefore = this.enemyCount;
           this.damageEnemy(i, dmg);
+          if (this.enemyCount < countBefore) continue;
         }
+        i++;
       }
     });
 
